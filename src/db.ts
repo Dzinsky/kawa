@@ -67,7 +67,23 @@ export interface Method {
   order: number
 }
 
-export type Place = 'dom' | 'biuro' | 'kawiarnia' | 'bandzie' | 'inne'
+export type Place = 'dom' | 'kawiarnia' | 'inne'
+
+/** Zapisane miejsce w kategorii INNE (Biuro, Po Bandzie, U Tomka…) */
+export interface Spot {
+  id?: number
+  name: string
+  icon: string
+  coffee?: 'noname' | number // domyślna kawa: NONAME albo kawa z katalogu
+  quick: boolean // szybki przycisk +1 na ekranie głównym
+  order: number
+}
+
+/** Częściowa wiedza o kawie: "jakaś Brazylia" */
+export interface PartialCoffee {
+  countries: string[]
+  process?: string
+}
 
 export interface Drink {
   id?: number
@@ -79,6 +95,9 @@ export interface Drink {
   grams?: number
   methodId?: number
   cafeId?: number
+  spotId?: number
+  noname?: boolean // kawa nie-speciality
+  partial?: PartialCoffee
   note?: string
 }
 
@@ -99,6 +118,7 @@ class KawaDB extends Dexie {
   methods!: Table<Method, number>
   drinks!: Table<Drink, number>
   kv!: Table<{ key: string; value: unknown }, string>
+  spots!: Table<Spot, number>
 
   constructor() {
     super('kawa')
@@ -112,7 +132,23 @@ class KawaDB extends Dexie {
       drinks: '++id, date, place, coffeeId, bagId, cafeId',
       kv: 'key',
     })
+    this.version(2).stores({
+      spots: '++id, order',
+      drinks: '++id, date, place, coffeeId, bagId, cafeId, spotId',
+    }).upgrade(async (tx) => {
+      const spots = tx.table('spots')
+      const biuro = await spots.add({ name: 'Biuro', icon: '🏢', quick: true, order: 0 })
+      const bandzie = await spots.add({ name: 'Po Bandzie', icon: '🎱', coffee: 'noname', quick: true, order: 1 })
+      await tx.table('drinks').toCollection().modify((d: Record<string, unknown>) => {
+        if (d.place === 'biuro') { d.place = 'inne'; d.spotId = biuro }
+        else if (d.place === 'bandzie') { d.place = 'inne'; d.spotId = bandzie; d.noname = true }
+      })
+    })
     this.on('populate', async () => {
+      await this.spots.bulkAdd([
+        { name: 'Biuro', icon: '🏢', quick: true, order: 0 },
+        { name: 'Po Bandzie', icon: '🎱', coffee: 'noname', quick: true, order: 1 },
+      ])
       const names = ['AeroPress', 'V60', 'Espresso', 'Chemex', 'Kalita Wave', 'Batch brew', 'Cold brew', 'Kawa mleczna']
       await this.methods.bulkAdd(names.map((name, order) => ({ name, order })))
       const aero = await this.methods.where('order').equals(0).first()
@@ -128,9 +164,7 @@ export const db = new KawaDB()
 export const PLACES: { id: Place; label: string; icon: string }[] = [
   { id: 'dom', label: 'Dom', icon: '🏠' },
   { id: 'kawiarnia', label: 'Kawiarnia', icon: '☕' },
-  { id: 'biuro', label: 'Biuro', icon: '🏢' },
-  { id: 'bandzie', label: 'Po Bandzie', icon: '🎱' },
-  { id: 'inne', label: 'Inne', icon: '✨' },
+  { id: 'inne', label: 'Inne', icon: '📍' },
 ]
 export const placeLabel = (p: Place) => PLACES.find((x) => x.id === p)!
 
@@ -297,7 +331,7 @@ export async function deleteStockEvent(id: number) {
 
 // ───────── Eksport / import ─────────
 
-const TABLES = ['roasters', 'coffees', 'bags', 'stock', 'cafes', 'methods', 'drinks', 'kv'] as const
+const TABLES = ['roasters', 'coffees', 'bags', 'stock', 'cafes', 'methods', 'drinks', 'kv', 'spots'] as const
 
 export async function exportAll() {
   const out: Record<string, unknown[]> = {}

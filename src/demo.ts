@@ -1,4 +1,4 @@
-import { db, portionBag, finishPackage, treat, saveDrink, type Coffee, type Place } from './db'
+import { db, portionBag, finishPackage, treat, saveDrink, type Coffee } from './db'
 
 // Dane testowe: zmyślone palarnie, kawy i kawiarnie.
 let seed = 42
@@ -48,6 +48,14 @@ export async function seedDemo() {
   }
   const cafeIds = await Promise.all(CAFES.map((c) => db.cafes.add({ name: c.name, city: c.city, roasterIds: c.r.map((i) => rIds[i]) })))
 
+  // Miejsca w INNE: Biuro ma przypisaną kawę, Po Bandzie = NONAME, plus U Tomka
+  const spots = await db.spots.toArray()
+  const biuro = spots.find((x) => x.name === 'Biuro')!
+  const bandzie = spots.find((x) => x.name === 'Po Bandzie')!
+  await db.spots.update(biuro.id!, { coffee: cIds[9] })
+  const tomek = await db.spots.add({ name: 'U Tomka', icon: '🏡', quick: false, order: 2 })
+  const rodzice = await db.spots.add({ name: 'U rodziców', icon: '👪', quick: false, order: 3 })
+
   // Paczki (numeracja z lukami jak w prawdziwym magazynie)
   const bagsDef = [
     { no: 1, c: 0, w: 250, price: 79, ago: 68, portion: 'whole' },
@@ -82,7 +90,7 @@ export async function seedDemo() {
   for (let d = 70; d >= 0; d--) {
     const date = new Date(now - d * day)
     const wd = (date.getDay() + 6) % 7
-    const list: { t: Date; place: Place }[] = []
+    const list: { t: Date; place: 'dom' | 'kawiarnia' | 'biuro' | 'bandzie' | 'inne' }[] = []
     // dom: rano prawie codziennie
     if (rnd() < 0.85) list.push({ t: at(d, 7, Math.floor(rnd() * 50)), place: 'dom' })
     if (wd >= 5 && rnd() < 0.5) list.push({ t: at(d, 15, Math.floor(rnd() * 59)), place: 'dom' })
@@ -92,7 +100,7 @@ export async function seedDemo() {
     if (rnd() < 0.45) list.push({ t: at(d, 12 + Math.floor(rnd() * 5), Math.floor(rnd() * 59)), place: 'kawiarnia' })
     // Po Bandzie: śr i pt wieczorem
     if ((wd === 2 || wd === 4) && rnd() < 0.8) list.push({ t: at(d, 19, Math.floor(rnd() * 40)), place: 'bandzie' })
-    if (rnd() < 0.08) list.push({ t: at(d, 17, Math.floor(rnd() * 59)), place: 'inne' })
+    if (rnd() < 0.14) list.push({ t: at(d, 17, Math.floor(rnd() * 59)), place: 'inne' })
 
     for (const e of list.sort((a, b) => a.t.getTime() - b.t.getTime())) {
       if (e.t.getTime() > now) continue
@@ -109,10 +117,16 @@ export async function seedDemo() {
         const options = COFFEES.map((c, i) => ({ c, i })).filter((x) => cafeRoasters.includes(x.c.r))
         const coffee = rnd() < 0.85 && options.length ? pick(options).i : undefined
         await saveDrink({ date: iso, place: 'kawiarnia', cafeId: cafeIds[ci], coffeeId: coffee != null ? cIds[coffee] : undefined, methodId: pick([m('V60'), m('V60'), m('Espresso'), m('AeroPress'), m('Chemex'), m('Batch brew')]) })
-      } else if (e.place === 'inne') {
-        await saveDrink({ date: iso, place: 'inne', note: pick(['nonam na stacji', 'u znajomych', 'u rodziców']), coffeeId: rnd() < 0.3 ? cIds[2] : undefined })
+      } else if (e.place === 'biuro') {
+        await saveDrink({ date: iso, place: 'inne', spotId: biuro.id, coffeeId: cIds[9] })
+      } else if (e.place === 'bandzie') {
+        await saveDrink({ date: iso, place: 'inne', spotId: bandzie.id, noname: true })
       } else {
-        await saveDrink({ date: iso, place: e.place })
+        const r = rnd()
+        if (r < 0.4) await saveDrink({ date: iso, place: 'inne', spotId: tomek, coffeeId: rnd() < 0.6 ? cIds[2] : undefined, noname: undefined, methodId: m('V60') })
+        else if (r < 0.65) await saveDrink({ date: iso, place: 'inne', spotId: rodzice, noname: true })
+        else if (r < 0.85) await saveDrink({ date: iso, place: 'inne', partial: { countries: [pick(['Brazylia', 'Kolumbia', 'Etiopia'])] }, note: 'na mieście' })
+        else await saveDrink({ date: iso, place: 'inne', noname: true, note: 'stacja paliw' })
       }
     }
   }

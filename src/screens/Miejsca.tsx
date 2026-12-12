@@ -1,0 +1,88 @@
+import { useState } from 'react'
+import { useLiveQuery } from 'dexie-react-hooks'
+import { db, type Spot } from '../db'
+import { Sheet, Field, Chips, CoffeeLine, useRoasterMap, toast } from '../ui'
+import { CoffeePicker } from '../forms'
+import { useSpots } from './Start'
+
+export function MiejscaSettings() {
+  const spots = useSpots()
+  const coffees = useLiveQuery(() => db.coffees.toArray(), []) ?? []
+  const [edit, setEdit] = useState<Spot | null>(null)
+  const move = async (i: number, dir: -1 | 1) => {
+    const a = spots[i], b = spots[i + dir]
+    if (!a || !b) return
+    await db.spots.update(a.id!, { order: b.order })
+    await db.spots.update(b.id!, { order: a.order })
+  }
+  const desc = (s: Spot) => s.coffee === 'noname' ? 'NONAME' : typeof s.coffee === 'number' ? coffees.find((c) => c.id === s.coffee)?.name ?? '?' : 'bez domyślnej kawy'
+  return (
+    <div className="card">
+      <h3>📍 Miejsca (kategoria INNE)</h3>
+      <p className="muted small">Każde miejsce może mieć domyślną kawę. Miejsca z „Szybko +1” mają przycisk na ekranie głównym.</p>
+      <div className="list">
+        {spots.map((s, i) => (
+          <div key={s.id} className="list-item static">
+            <button className="grow plain" onClick={() => setEdit(s)}>
+              <b>{s.icon} {s.name}</b>{s.quick && <span className="pill" style={{ marginLeft: 6 }}>+1</span>}
+              <br /><span className="muted small">{desc(s)}</span>
+            </button>
+            <button className="icon-btn" onClick={() => move(i, -1)} disabled={i === 0}>↑</button>
+            <button className="icon-btn" onClick={() => move(i, 1)} disabled={i === spots.length - 1}>↓</button>
+          </div>
+        ))}
+      </div>
+      <button className="btn" onClick={() => setEdit({ name: '', icon: '📍', quick: false, order: (spots.at(-1)?.order ?? 0) + 1 })}>+ Nowe miejsce</button>
+      {edit && <SpotForm spot={edit} onClose={() => setEdit(null)} />}
+    </div>
+  )
+}
+
+const ICONS = ['📍', '🏢', '🎱', '🏡', '👪', '🚆', '⛽', '🏋️', '🎓', '🏖️', '✈️', '🍽️']
+
+function SpotForm({ spot, onClose }: { spot: Spot; onClose: () => void }) {
+  const [s, setS] = useState<Spot>(spot)
+  const [picking, setPicking] = useState(false)
+  const roasters = useRoasterMap()
+  const coffee = useLiveQuery(() => (typeof s.coffee === 'number' ? db.coffees.get(s.coffee) : undefined), [s.coffee])
+  const used = useLiveQuery(() => (spot.id ? db.drinks.where('spotId').equals(spot.id).count() : 0), [spot.id]) ?? 0
+  const mode = s.coffee === 'noname' ? 'noname' : typeof s.coffee === 'number' ? 'katalog' : 'brak'
+
+  const save = async () => {
+    if (!s.name.trim()) { toast('Podaj nazwę'); return }
+    const rec = { ...s, name: s.name.trim() }
+    if (rec.coffee === undefined) delete rec.coffee
+    await db.spots.put(rec)
+    onClose()
+  }
+  const del = async () => {
+    if (used) { toast(`Miejsce ma ${used} wpisów, nie można usunąć`); return }
+    if (confirm('Usunąć miejsce?')) { await db.spots.delete(spot.id!); onClose() }
+  }
+  if (picking) return <CoffeePicker onClose={() => setPicking(false)} onPick={(id) => setS({ ...s, coffee: id })} title={`Kawa dla: ${s.name || 'miejsce'}`} />
+
+  return (
+    <Sheet title={spot.id ? 'Edytuj miejsce' : 'Nowe miejsce'} onClose={onClose}
+      footer={<div className="row-btns">
+        {spot.id && <button className="btn danger" onClick={del}>Usuń</button>}
+        <button className="btn primary wide" onClick={save}>Zapisz</button>
+      </div>}>
+      <Field label="Nazwa"><input value={s.name} onChange={(e) => setS({ ...s, name: e.target.value })} placeholder="np. U Tomka" autoFocus={!spot.id} /></Field>
+      <Field label="Ikona">
+        <div className="chips">
+          {ICONS.map((i) => <button key={i} className={'chip' + (s.icon === i ? ' on' : '')} onClick={() => setS({ ...s, icon: i })}>{i}</button>)}
+        </div>
+      </Field>
+      <Field label="Domyślna kawa">
+        <Chips value={mode} onChange={(v) => {
+          if (v === 'noname') setS({ ...s, coffee: 'noname' })
+          else if (v === 'brak') setS({ ...s, coffee: undefined })
+          else setPicking(true)
+        }} options={[{ value: 'noname', label: 'NONAME' }, { value: 'katalog', label: 'Z katalogu' }, { value: 'brak', label: 'Brak' }]} />
+      </Field>
+      {coffee && <button className="list-item boxed" onClick={() => setPicking(true)}><CoffeeLine c={coffee} roasters={roasters} /></button>}
+      <label className="check"><input type="checkbox" checked={s.quick} onChange={(e) => setS({ ...s, quick: e.target.checked })} /> Szybko +1 na ekranie głównym</label>
+      {spot.id && <p className="muted small">Wypitych tu kaw: {used}</p>}
+    </Sheet>
+  )
+}

@@ -211,3 +211,14 @@ h1, h2, h3 { margin: 0; }
 .toast { position: fixed; left: 50%; bottom: calc(90px + env(safe-area-inset-bottom)); transform: translate(-50%, 20px); opacity: 0; z-index: 100; background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 99px; font-weight: 600; transition: .25s; pointer-events: none; white-space: nowrap; }
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 .suggest button.own { color: var(--accent); font-weight: 600; border-bottom: 1px solid var(--line); }
+.quick { display: flex; gap: 8px; flex-wrap: wrap; }
+.quick-btn { flex: 1 1 140px; display: flex; align-items: center; gap: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 14px; text-align: left; }
+.quick-btn:active { transform: scale(.97); }
+.quick-btn span { font-size: 22px; }
+.quick-btn b { flex: 1; }
+.quick-btn em { font-style: normal; color: var(--accent); font-weight: 800; }
+.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg button { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 8px; font-size: 14px; }
+.seg button.on { background: var(--accent); color: #241509; border-color: var(--accent); font-weight: 700; }
+.tile-inne { }
+.plain { background: none; border: 0; text-align: left; padding: 0; }

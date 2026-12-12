@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getSettings, saveSettings, type Settings, exportAll, importAll } from '../db'
 import { Field, Stepper, toast } from '../ui'
 import { seedDemo } from '../demo'
+import { MiejscaSettings } from './Miejsca'
 
 export function Ustawienia() {
   const [s, setS] = useState<Settings | null>(null)
@@ -47,6 +48,7 @@ export function Ustawienia() {
           </select>
         </Field>
       </div>
+      <MiejscaSettings />
       <div className="card">
         <h3>Kopia zapasowa</h3>
         <p className="muted small">Na razie dane są zapisane tylko w tej przeglądarce. Rób eksport co jakiś czas. W etapie 2 dojdzie chmura i automatyczny backup.</p>

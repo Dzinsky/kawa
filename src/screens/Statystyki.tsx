@@ -42,6 +42,7 @@ export function Statystyki() {
   const cafes = useLiveQuery(() => db.cafes.toArray(), []) ?? []
   const methods = useLiveQuery(() => db.methods.toArray(), []) ?? []
   const stock = useLiveQuery(() => db.stock.toArray(), []) ?? []
+  const spots = useLiveQuery(() => db.spots.toArray(), []) ?? []
   const roasters = useRoasterMap()
 
   const years = useMemo(() => [...new Set([nowY, ...drinksAll.map((d) => new Date(d.date).getFullYear())])].sort((a, b) => b - a), [drinksAll, nowY])
@@ -52,7 +53,21 @@ export function Statystyki() {
     const cm = new Map(coffees.map((c) => [c.id!, c]))
     const bm = new Map(bagsAll.map((b) => [b.id!, b]))
     const withCoffee = drinks.map((d) => cm.get(d.coffeeId ?? bm.get(d.bagId ?? -1)?.coffeeId ?? -1)).filter(Boolean) as typeof coffees
-    const byPlace = PLACES.map((p) => ({ label: `${p.icon} ${p.label}`, n: drinks.filter((d) => d.place === p.id).length })).filter((r) => r.n).sort((a, b) => b.n - a.n)
+    const placeName = (d: typeof drinks[number]) => {
+      if (d.place !== 'inne') { const p = PLACES.find((x) => x.id === d.place)!; return `${p.icon} ${p.label}` }
+      const sp = spots.find((x) => x.id === d.spotId)
+      return sp ? `${sp.icon} ${sp.name}` : '📍 Inne (bez miejsca)'
+    }
+    const byPlace = count(drinks.map(placeName))
+    const byMain = PLACES.map((p) => ({ label: `${p.icon} ${p.label}`, n: drinks.filter((d) => d.place === p.id).length })).filter((r) => r.n).sort((a, b) => b.n - a.n)
+    const kind = count(drinks.map((d) => {
+      const c = cm.get(d.coffeeId ?? bm.get(d.bagId ?? -1)?.coffeeId ?? -1)
+      if (c) return '✨ Speciality (znana kawa)'
+      if (d.partial) return '🤔 Speciality (nie pamiętam dokładnie)'
+      if (d.noname) return '🥤 NONAME'
+      if (d.place === 'kawiarnia') return '☕ Kawiarnia (kawa nieznana)'
+      return '❓ Nie wiem'
+    }))
     const homeGrams = drinks.filter((d) => d.place === 'dom').reduce((a, d) => a + (d.grams ?? 0), 0)
     const treats = stock.filter((e) => e.type === 'treat' && inYear(e.date))
     const bagsYear = bagsAll.filter((b) => inYear(b.createdAt))
@@ -72,10 +87,10 @@ export function Statystyki() {
     const firstHours = [...days.keys()].map((k) => Math.min(...drinks.filter((d) => new Date(d.date).toDateString() === k).map((d) => { const x = new Date(d.date); return x.getHours() * 60 + x.getMinutes() })))
     const avgFirst = firstHours.length ? Math.round(firstHours.reduce((a, b) => a + b, 0) / firstHours.length) : null
     return {
-      drinks, total: drinks.length, byPlace, homeGrams, treats, spent, bagsYear, best, record, hours, wdays,
+      drinks, total: drinks.length, byPlace, byMain, kind, homeGrams, treats, spent, bagsYear, best, record, hours, wdays,
       daysWith: days.size, withCoffee,
-      countries: count(withCoffee.flatMap((c) => c.countries)),
-      processes: count(withCoffee.map((c) => c.process).filter(Boolean)),
+      countries: count([...withCoffee.flatMap((c) => c.countries), ...drinks.flatMap((d) => d.partial?.countries ?? [])]),
+      processes: count([...withCoffee.map((c) => c.process), ...drinks.map((d) => d.partial?.process)].filter(Boolean) as string[]),
       varieties: count(withCoffee.flatMap((c) => [...c.varieties, ...(c.isBlend ? [BLEND] : [])])),
       roastersR: count(withCoffee.map((c) => roasters.get(c.roasterId ?? -1)?.name).filter(Boolean) as string[]),
       coffeesR: count(withCoffee.map((c) => { const r = roasters.get(c.roasterId ?? -1)?.name; return r ? `${c.name} · ${r}` : c.name })),
@@ -84,7 +99,7 @@ export function Statystyki() {
       treatPortions: treats.reduce((a, e) => a + Math.abs(e.portions ?? 0), 0),
       treatTop: count(treats.map((e) => { const b = bm.get(e.bagId); return b ? `${fmtNo(b.catalogNo)} ${cm.get(b.coffeeId)?.name ?? ''}` : '?' })),
     }
-  }, [drinksAll, coffees, bagsAll, cafes, methods, stock, roasters, year]) // eslint-disable-line
+  }, [drinksAll, coffees, bagsAll, cafes, methods, stock, roasters, spots, year]) // eslint-disable-line
 
   const maxH = Math.max(1, ...s.hours), maxW = Math.max(1, ...s.wdays)
   const fmtMin = (m: number) => `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`
@@ -106,9 +121,11 @@ export function Statystyki() {
         </div>
         <p className="muted small">* w dni, w które piłeś kawę</p>
 
-        <Bars title="Gdzie" rows={s.byPlace} total={s.total} />
+        <Bars title="Gdzie" rows={s.byMain} total={s.total} />
+        <Bars title="Miejsca" rows={s.byPlace} total={s.total} note="Dom, kawiarnie i każde zapisane miejsce osobno." />
+        <Bars title="Jaka kawa" rows={s.kind} total={s.total} />
         <Bars title="Metody" rows={s.methodsR} total={s.total} />
-        <Bars title="Kraje" rows={s.countries} note="Kawy z kilku krajów liczą się do każdego z nich." />
+        <Bars title="Kraje" rows={s.countries} note="Kawy z kilku krajów liczą się do każdego z nich. Wliczone też kawy „nie pamiętam dokładnie”." />
         <Bars title="Obróbka" rows={s.processes} />
         <Bars title="Odmiany" rows={s.varieties} note="Kawy z udziałem odmiany: mieszanka liczy się do każdej odmiany." />
         <Bars title="Palarnie" rows={s.roastersR} />

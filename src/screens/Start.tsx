@@ -1,23 +1,37 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Drink, type Place, PLACES, saveDrink, nowIso, getSettings, bagActive, fmtNo, deleteDrink, type Cafe } from '../db'
-import { Sheet, Field, Chips, DateTime, MultiInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge } from '../ui'
+import {
+  db, type Drink, type Place, type Spot, type Coffee, type Roaster, PLACES, saveDrink, nowIso, getSettings, bagActive, fmtNo,
+  deleteDrink, type Cafe, COUNTRIES, PROCESSES,
+} from '../db'
+import { Sheet, Field, Chips, DateTime, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge } from '../ui'
 import { CoffeePicker, roasterIdByName } from '../forms'
+
+/** Domyślna kawa zapisanego miejsca */
+export function spotCoffee(s?: Spot): Partial<Drink> {
+  if (s?.coffee === 'noname') return { noname: true }
+  if (typeof s?.coffee === 'number') return { coffeeId: s.coffee }
+  return {}
+}
+
+export function useSpots() {
+  return useLiveQuery(() => db.spots.orderBy('order').toArray(), []) ?? []
+}
 
 export function Start() {
   const [form, setForm] = useState<Drink | null>(null)
+  const spots = useSpots()
   const start = new Date(); start.setHours(0, 0, 0, 0)
   const today = useLiveQuery(() => db.drinks.where('date').aboveOrEqual(start.toISOString()).reverse().sortBy('date'), [start.toDateString()]) ?? []
   const yearCount = useLiveQuery(() => db.drinks.where('date').aboveOrEqual(new Date(new Date().getFullYear(), 0, 1).toISOString()).count(), []) ?? 0
 
   const tap = async (place: Place) => {
-    if (place === 'biuro' || place === 'bandzie') {
-      await saveDrink({ date: nowIso(), place })
-      toast(`${PLACES.find((p) => p.id === place)!.icon} +1 kawa zapisana`)
-      return
-    }
     const s = await getSettings()
     setForm({ date: nowIso(), place, methodId: place === 'dom' ? s.defaultMethodId : undefined, grams: s.doseG })
+  }
+  const quick = async (sp: Spot) => {
+    await saveDrink({ date: nowIso(), place: 'inne', spotId: sp.id, ...spotCoffee(sp) })
+    toast(`${sp.icon} ${sp.name}: +1 kawa`)
   }
 
   return (
@@ -32,10 +46,19 @@ export function Start() {
           <button key={p.id} className={'tile tile-' + p.id} onClick={() => tap(p.id)}>
             <span className="tile-icon">{p.icon}</span>
             <span className="tile-label">{p.label}</span>
-            {(p.id === 'biuro' || p.id === 'bandzie') && <span className="tile-sub">+1</span>}
           </button>
         ))}
       </div>
+      {spots.some((s) => s.quick) && <>
+        <h3 className="section">Szybko +1</h3>
+        <div className="quick">
+          {spots.filter((s) => s.quick).map((s) => (
+            <button key={s.id} className="quick-btn" onClick={() => quick(s)}>
+              <span>{s.icon}</span><b>{s.name}</b><em>+1</em>
+            </button>
+          ))}
+        </div>
+      </>}
       {today.length > 0 && <>
         <h3 className="section">Dzisiaj</h3>
         <DrinkList drinks={today} onEdit={setForm} />
@@ -45,29 +68,41 @@ export function Start() {
   )
 }
 
+/** Opis kawy z wpisu: z katalogu / NONAME / częściowa wiedza */
+export function drinkCoffeeLabel(d: Drink, coffee: Coffee | undefined, roasters: Map<number, Roaster>): string | undefined {
+  if (coffee) return coffeeTitle(coffee, roasters)
+  if (d.noname) return 'NONAME'
+  if (d.partial) return [d.partial.countries.join(', '), d.partial.process].filter(Boolean).join(' · ') + ' (nie pamiętam dokładnie)'
+  return undefined
+}
+
 export function DrinkList({ drinks, onEdit }: { drinks: Drink[]; onEdit: (d: Drink) => void }) {
   const roasters = useRoasterMap()
   const coffees = useLiveQuery(() => db.coffees.toArray(), []) ?? []
   const bags = useLiveQuery(() => db.bags.toArray(), []) ?? []
   const cafes = useLiveQuery(() => db.cafes.toArray(), []) ?? []
   const methods = useLiveQuery(() => db.methods.toArray(), []) ?? []
+  const spots = useSpots()
   const cm = new Map(coffees.map((c) => [c.id!, c]))
   const bm = new Map(bags.map((b) => [b.id!, b]))
   return (
     <div className="list">
       {drinks.map((d) => {
-        const p = PLACES.find((x) => x.id === d.place)!
+        const p = PLACES.find((x) => x.id === d.place) ?? PLACES[2]
+        const spot = spots.find((s) => s.id === d.spotId)
         const bag = d.bagId ? bm.get(d.bagId) : undefined
         const coffee = cm.get(d.coffeeId ?? bag?.coffeeId ?? -1)
         const cafe = cafes.find((c) => c.id === d.cafeId)
         const method = methods.find((m) => m.id === d.methodId)
-        const sub = [cafe && `${cafe.name}${cafe.city ? ', ' + cafe.city : ''}`, method?.name, d.note].filter(Boolean).join(' · ')
+        const where = spot?.name ?? (cafe && `${cafe.name}${cafe.city ? ', ' + cafe.city : ''}`)
+        const label = drinkCoffeeLabel(d, coffee, roasters)
+        const sub = [label ? where : undefined, method?.name, d.note].filter(Boolean).join(' · ')
         return (
           <button key={d.id} className="list-item drink" onClick={() => onEdit(d)}>
             <span className="d-time">{fmtTime(d.date)}</span>
-            <span className="d-icon">{p.icon}</span>
+            <span className="d-icon">{spot?.icon ?? p.icon}</span>
             <span className="d-main">
-              <span className="d-title">{bag && <BagBadge no={bag.catalogNo} />} {coffee ? coffeeTitle(coffee, roasters) : p.label}</span>
+              <span className="d-title">{bag && <BagBadge no={bag.catalogNo} />} {label ?? where ?? p.label}</span>
               {sub && <span className="d-sub">{sub}</span>}
             </span>
           </button>
@@ -77,6 +112,9 @@ export function DrinkList({ drinks, onEdit }: { drinks: Drink[]; onEdit: (d: Dri
   )
 }
 
+type CoffeeMode = 'noname' | 'katalog' | 'czesciowo' | 'niewiem'
+const modeOf = (d: Drink): CoffeeMode => (d.noname ? 'noname' : d.coffeeId ? 'katalog' : d.partial ? 'czesciowo' : 'niewiem')
+
 export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () => void }) {
   const [d, setD] = useState<Drink>(initial)
   const set = <K extends keyof Drink>(k: K, v: Drink[K]) => setD((p) => ({ ...p, [k]: v }))
@@ -84,6 +122,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const bags = useLiveQuery(() => db.bags.toArray(), []) ?? []
   const coffees = useLiveQuery(() => db.coffees.toArray(), []) ?? []
   const cafes = useLiveQuery(() => db.cafes.toArray(), []) ?? []
+  const spots = useSpots()
   const recentCafeIds = useLiveQuery(async () => {
     const ds = await db.drinks.where('place').equals('kawiarnia').reverse().sortBy('date')
     return [...new Set(ds.map((x) => x.cafeId).filter(Boolean))] as number[]
@@ -91,15 +130,17 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const roasters = useRoasterMap()
   const [picking, setPicking] = useState(false)
   const [newCafe, setNewCafe] = useState(false)
+  const [newSpot, setNewSpot] = useState<string | null>(null)
   const [cafeQ, setCafeQ] = useState('')
+  const [mode, setMode] = useState<CoffeeMode>(modeOf(initial))
 
   const cm = useMemo(() => new Map(coffees.map((c) => [c.id!, c])), [coffees])
   const avail = bags.filter((b) => bagActive(b) || b.id === initial.bagId).sort((a, b) => b.portionsLeft - a.portionsLeft || a.catalogNo - b.catalogNo)
   const bag = bags.find((b) => b.id === d.bagId)
-  const place = PLACES.find((p) => p.id === d.place)!
+  const place = PLACES.find((p) => p.id === d.place) ?? PLACES[2]
   const cafe = cafes.find((c) => c.id === d.cafeId)
+  const spot = spots.find((s) => s.id === d.spotId)
 
-  // domyślne źródło przy wyborze paczki
   useEffect(() => {
     if (!bag || d.id) return
     if (bag.portionsLeft > 0 && d.source !== 'paczka') set('source', 'porcja')
@@ -115,15 +156,40 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     return q ? sorted.filter((c) => (c.name + ' ' + c.city).toLowerCase().includes(q)) : sorted.slice(0, 8)
   }, [cafes, cafeQ, recentCafeIds])
 
+  const chooseSpot = (s: Spot) => {
+    setD((p) => ({ ...p, spotId: s.id, noname: undefined, coffeeId: undefined, partial: undefined, ...spotCoffee(s) }))
+    setMode(s.coffee === 'noname' ? 'noname' : typeof s.coffee === 'number' ? 'katalog' : 'noname')
+    if (s.coffee === undefined) set('noname', true)
+  }
+  const addSpot = async () => {
+    const name = newSpot?.trim()
+    if (!name) return
+    const last = spots.at(-1)?.order ?? 0
+    const id = await db.spots.add({ name, icon: '📍', quick: false, order: last + 1 })
+    setNewSpot(null)
+    setD((p) => ({ ...p, spotId: id, noname: true, coffeeId: undefined, partial: undefined }))
+    setMode('noname')
+  }
+
   const save = async () => {
     if (d.place === 'dom' && !d.bagId) { toast('Wybierz paczkę'); return }
     if (d.place === 'kawiarnia' && !d.cafeId) { toast('Wybierz kawiarnię'); return }
+    if (d.place !== 'dom' && mode === 'katalog' && !d.coffeeId) { toast('Wybierz kawę z katalogu'); return }
     const rec: Drink = { ...d }
-    if (rec.place === 'dom') { rec.coffeeId = bag?.coffeeId; if (rec.source === 'porcja') rec.grams = bag?.portionG }
-    else { delete rec.bagId; delete rec.source }
-    if (rec.place !== 'dom' && rec.place !== 'kawiarnia' && rec.place !== 'inne') { delete rec.methodId; delete rec.coffeeId }
+    if (rec.place === 'dom') {
+      rec.coffeeId = bag?.coffeeId
+      if (rec.source === 'porcja') rec.grams = bag?.portionG
+      delete rec.noname; delete rec.partial; delete rec.spotId; delete rec.cafeId
+    } else {
+      delete rec.bagId; delete rec.source; delete rec.grams
+      if (mode !== 'katalog') delete rec.coffeeId
+      if (mode !== 'noname') delete rec.noname; else rec.noname = true
+      if (mode !== 'czesciowo') delete rec.partial
+      if (rec.place === 'kawiarnia') delete rec.spotId
+      else delete rec.cafeId
+    }
     await saveDrink(rec)
-    toast(d.id ? 'Zapisano zmiany' : `${place.icon} Kawa zapisana`)
+    toast(d.id ? 'Zapisano zmiany' : `${spot?.icon ?? place.icon} Kawa zapisana`)
     onClose()
   }
 
@@ -143,6 +209,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   }
 
   const pickedCoffee = d.coffeeId ? cm.get(d.coffeeId) : undefined
+  const partial = d.partial ?? { countries: [] }
 
   return (
     <Sheet title={`${place.icon} ${place.label}`} onClose={onClose}
@@ -150,8 +217,6 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
         {d.id && <button className="btn danger" onClick={remove}>Usuń</button>}
         <button className="btn primary wide" onClick={save}>{d.id ? 'Zapisz' : 'Zapisz kawę'}</button>
       </div>}>
-
-      {(d.place === 'biuro' || d.place === 'bandzie') && <p className="muted">Kawa liczona jako +1. Możesz poprawić datę i godzinę.</p>}
 
       {d.place === 'dom' && <>
         <Field label="Z której paczki?">
@@ -186,7 +251,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
         )}
       </>}
 
-      {d.place === 'kawiarnia' && <>
+      {d.place === 'kawiarnia' && (
         <Field label="Kawiarnia">
           {cafe ? (
             <button className="list-item boxed" onClick={() => set('cafeId', undefined)}>
@@ -200,21 +265,54 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
             </div>
           </>}
         </Field>
-      </>}
+      )}
 
-      {(d.place === 'kawiarnia' || d.place === 'inne') && (
-        <Field label={d.place === 'inne' ? 'Wiesz, co to za kawa? (opcjonalnie)' : 'Jaka kawa? (opcjonalnie)'}>
-          <div className="row-btns">
-            <button className="list-item boxed grow" onClick={() => setPicking(true)}>
-              {pickedCoffee ? <CoffeeLine c={pickedCoffee} roasters={roasters} /> : <span className="muted">Wybierz z katalogu…</span>}
-            </button>
-            {pickedCoffee && <button className="icon-btn" onClick={() => set('coffeeId', undefined)}>✕</button>}
+      {d.place === 'inne' && (
+        <Field label="Miejsce">
+          <div className="chips">
+            {spots.map((s) => (
+              <button key={s.id} className={'chip' + (s.id === d.spotId ? ' on' : '')} onClick={() => chooseSpot(s)}>{s.icon} {s.name}</button>
+            ))}
+            {newSpot === null && <button className="chip add" onClick={() => setNewSpot('')}>+ Nowe miejsce</button>}
           </div>
+          {newSpot !== null && (
+            <div className="row-btns">
+              <input autoFocus placeholder="np. U Tomka, Stacja paliw, Pociąg" value={newSpot}
+                onChange={(e) => setNewSpot(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addSpot()} />
+              <button className="btn primary" onClick={addSpot}>Dodaj</button>
+            </div>
+          )}
         </Field>
       )}
 
+      {(d.place === 'kawiarnia' || d.place === 'inne') && <>
+        <Field label="Kawa">
+          <div className="seg">
+            {([['noname', 'NONAME'], ['katalog', 'Z katalogu'], ['czesciowo', 'Nie pamiętam dokładnie'], ['niewiem', 'Nie wiem']] as const).map(([m, l]) => (
+              <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); if (m === 'katalog' && !d.coffeeId) setPicking(true) }}>{l}</button>
+            ))}
+          </div>
+        </Field>
+        {mode === 'katalog' && (
+          <button className="list-item boxed" onClick={() => setPicking(true)}>
+            {pickedCoffee ? <CoffeeLine c={pickedCoffee} roasters={roasters} /> : <span className="muted">Wybierz z katalogu…</span>}
+          </button>
+        )}
+        {mode === 'czesciowo' && (
+          <div className="box">
+            <div className="muted small">Wpisz, co pamiętasz. Liczy się do statystyk krajów i obróbek.</div>
+            <Field label="Kraj">
+              <MultiInput value={partial.countries} onChange={(v) => set('partial', { ...partial, countries: v })} suggestions={COUNTRIES} placeholder="np. Brazylia" />
+            </Field>
+            <Field label="Obróbka (jeśli pamiętasz)">
+              <SuggestInput value={partial.process ?? ''} onChange={(v) => set('partial', { ...partial, process: v || undefined })} suggestions={PROCESSES} />
+            </Field>
+          </div>
+        )}
+      </>}
+
       {(d.place === 'dom' || d.place === 'kawiarnia' || d.place === 'inne') && (
-        <Field label="Metoda">
+        <Field label={d.place === 'inne' ? 'Metoda (opcjonalnie)' : 'Metoda'}>
           <Chips value={d.methodId} onChange={(v) => set('methodId', v === d.methodId ? undefined : v)}
             options={methods.map((m) => ({ value: m.id!, label: m.name }))} />
         </Field>
@@ -224,8 +322,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
         <DateTime value={d.date} onChange={(v) => set('date', v)} />
       </Field>
       <Field label="Notatka (opcjonalnie)">
-        <input value={d.note ?? ''} onChange={(e) => set('note', e.target.value || undefined)}
-          placeholder={d.place === 'inne' ? 'np. u Marka, nonam na stacji' : ''} />
+        <input value={d.note ?? ''} onChange={(e) => set('note', e.target.value || undefined)} />
       </Field>
       {bag && d.place === 'dom' && <p className="muted small">Odejmie z magazynu {fmtNo(bag.catalogNo)}: {d.source === 'porcja' ? '1 porcję' : `${d.grams ?? 0} g`}.</p>}
     </Sheet>
