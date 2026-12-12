@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, PLACES, BLEND, fmtNo } from '../db'
-import { Chips, Empty, useRoasterMap, coffeeTitle } from '../ui'
+import { Chips, Empty, useRoasterMap } from '../ui'
 
 type Row = { label: string; n: number }
 const count = (items: string[]): Row[] => {
@@ -78,7 +78,7 @@ export function Statystyki() {
       processes: count(withCoffee.map((c) => c.process).filter(Boolean)),
       varieties: count(withCoffee.flatMap((c) => [...c.varieties, ...(c.isBlend ? [BLEND] : [])])),
       roastersR: count(withCoffee.map((c) => roasters.get(c.roasterId ?? -1)?.name).filter(Boolean) as string[]),
-      coffeesR: count(withCoffee.map((c) => coffeeTitle(c, roasters))),
+      coffeesR: count(withCoffee.map((c) => { const r = roasters.get(c.roasterId ?? -1)?.name; return r ? `${c.name} · ${r}` : c.name })),
       methodsR: count(drinks.map((d) => methods.find((m) => m.id === d.methodId)?.name).filter(Boolean) as string[]),
       cafeRows, cities, avgFirst,
       treatPortions: treats.reduce((a, e) => a + Math.abs(e.portions ?? 0), 0),

@@ -2,9 +2,11 @@ import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, getSettings, saveSettings, type Settings, exportAll, importAll } from '../db'
 import { Field, Stepper, toast } from '../ui'
+import { seedDemo } from '../demo'
 
 export function Ustawienia() {
   const [s, setS] = useState<Settings | null>(null)
+  const [busy, setBusy] = useState(false)
   const methods = useLiveQuery(() => db.methods.orderBy('order').toArray(), []) ?? []
   useEffect(() => { getSettings().then(setS) }, [])
   const upd = async (p: Partial<Settings>) => { const n = { ...s!, ...p }; setS(n); await saveSettings(n) }
@@ -52,6 +54,14 @@ export function Ustawienia() {
           <button className="btn" onClick={doExport}>⬇️ Eksportuj (JSON)</button>
           <label className="btn">⬆️ Importuj<input type="file" accept="application/json" hidden onChange={(e) => doImport(e.target.files?.[0])} /></label>
         </div>
+      </div>
+      <div className="card">
+        <h3>🧪 Dane testowe</h3>
+        <p className="muted small">Wczytuje przykładowe palarnie, kawy, paczki, kawiarnie i ok. 2 miesiące wypitych kaw, żeby przetestować aplikację. Zastępuje obecne dane. Przed 1 stycznia usuń je przyciskiem poniżej.</p>
+        <button className="btn" disabled={busy} onClick={async () => {
+          if (!confirm('Wczytać dane testowe? Obecne dane zostaną zastąpione.')) return
+          setBusy(true); await seedDemo(); location.reload()
+        }}>{busy ? 'Wczytuję…' : 'Wczytaj dane testowe'}</button>
       </div>
       <div className="card">
         <h3>Strefa niebezpieczna</h3>
