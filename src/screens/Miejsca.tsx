@@ -15,7 +15,7 @@ export function MiejscaSettings() {
     await db.spots.update(a.id!, { order: b.order })
     await db.spots.update(b.id!, { order: a.order })
   }
-  const desc = (s: Spot) => s.coffee === 'noname' ? 'NONAME' : typeof s.coffee === 'number' ? coffees.find((c) => c.id === s.coffee)?.name ?? '?' : 'bez domyślnej kawy'
+  const desc = (s: Spot) => typeof s.coffee === 'number' ? coffees.find((c) => c.id === s.coffee)?.name ?? '?' : s.coffee === 'speciality' ? 'Jakaś speciality' : 'NONAME'
   return (
     <div className="card">
       <h3>📍 Miejsca (kategoria INNE)</h3>
@@ -32,7 +32,7 @@ export function MiejscaSettings() {
           </div>
         ))}
       </div>
-      <button className="btn" onClick={() => setEdit({ name: '', icon: '📍', quick: false, order: (spots.at(-1)?.order ?? 0) + 1 })}>+ Nowe miejsce</button>
+      <button className="btn" onClick={() => setEdit({ name: '', icon: '📍', coffee: 'noname', quick: false, order: (spots.at(-1)?.order ?? 0) + 1 })}>+ Nowe miejsce</button>
       {edit && <SpotForm spot={edit} onClose={() => setEdit(null)} />}
     </div>
   )
@@ -46,12 +46,12 @@ function SpotForm({ spot, onClose }: { spot: Spot; onClose: () => void }) {
   const roasters = useRoasterMap()
   const coffee = useLiveQuery(() => (typeof s.coffee === 'number' ? db.coffees.get(s.coffee) : undefined), [s.coffee])
   const used = useLiveQuery(() => (spot.id ? db.drinks.where('spotId').equals(spot.id).count() : 0), [spot.id]) ?? 0
-  const mode = s.coffee === 'noname' ? 'noname' : typeof s.coffee === 'number' ? 'katalog' : 'brak'
+  const mode = typeof s.coffee === 'number' ? 'katalog' : s.coffee === 'speciality' ? 'speciality' : 'noname'
 
   const save = async () => {
     if (!s.name.trim()) { toast('Podaj nazwę'); return }
     const rec = { ...s, name: s.name.trim() }
-    if (rec.coffee === undefined) delete rec.coffee
+    if (rec.coffee === undefined) rec.coffee = 'noname'
     await db.spots.put(rec)
     onClose()
   }
@@ -76,9 +76,9 @@ function SpotForm({ spot, onClose }: { spot: Spot; onClose: () => void }) {
       <Field label="Domyślna kawa">
         <Chips value={mode} onChange={(v) => {
           if (v === 'noname') setS({ ...s, coffee: 'noname' })
-          else if (v === 'brak') setS({ ...s, coffee: undefined })
+          else if (v === 'speciality') setS({ ...s, coffee: 'speciality' })
           else setPicking(true)
-        }} options={[{ value: 'noname', label: 'NONAME' }, { value: 'katalog', label: 'Z katalogu' }, { value: 'brak', label: 'Brak' }]} />
+        }} options={[{ value: 'noname', label: 'NONAME' }, { value: 'speciality', label: 'Jakaś speciality' }, { value: 'katalog', label: 'Z katalogu' }]} />
       </Field>
       {coffee && <button className="list-item boxed" onClick={() => setPicking(true)}><CoffeeLine c={coffee} roasters={roasters} /></button>}
       <label className="check"><input type="checkbox" checked={s.quick} onChange={(e) => setS({ ...s, quick: e.target.checked })} /> Szybko +1 na ekranie głównym</label>

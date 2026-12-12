@@ -2,16 +2,16 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   db, type Drink, type Place, type Spot, type Coffee, type Roaster, PLACES, saveDrink, nowIso, getSettings, bagActive, fmtNo,
-  deleteDrink, type Cafe, COUNTRIES, PROCESSES,
+  deleteDrink, type Cafe, COUNTRIES, PROCESSES, VARIETIES,
 } from '../db'
 import { Sheet, Field, Chips, DateTime, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge } from '../ui'
 import { CoffeePicker, roasterIdByName } from '../forms'
 
 /** Domyślna kawa zapisanego miejsca */
 export function spotCoffee(s?: Spot): Partial<Drink> {
-  if (s?.coffee === 'noname') return { noname: true }
   if (typeof s?.coffee === 'number') return { coffeeId: s.coffee }
-  return {}
+  if (s?.coffee === 'speciality') return { partial: { countries: [] } }
+  return { noname: true }
 }
 
 export function useSpots() {
@@ -72,7 +72,11 @@ export function Start() {
 export function drinkCoffeeLabel(d: Drink, coffee: Coffee | undefined, roasters: Map<number, Roaster>): string | undefined {
   if (coffee) return coffeeTitle(coffee, roasters)
   if (d.noname) return 'NONAME'
-  if (d.partial) return [d.partial.countries.join(', '), d.partial.process].filter(Boolean).join(' · ') + ' (nie pamiętam dokładnie)'
+  if (d.partial) {
+    const p = d.partial
+    const what = [p.roasterId ? roasters.get(p.roasterId)?.name : '', p.countries.join(', '), (p.varieties ?? []).join(', '), p.process].filter(Boolean).join(' · ')
+    return what ? `Jakaś speciality: ${what}` : 'Jakaś speciality'
+  }
   return undefined
 }
 
@@ -112,8 +116,9 @@ export function DrinkList({ drinks, onEdit }: { drinks: Drink[]; onEdit: (d: Dri
   )
 }
 
-type CoffeeMode = 'noname' | 'katalog' | 'czesciowo' | 'niewiem'
-const modeOf = (d: Drink): CoffeeMode => (d.noname ? 'noname' : d.coffeeId ? 'katalog' : d.partial ? 'czesciowo' : 'niewiem')
+type CoffeeMode = 'noname' | 'katalog' | 'czesciowo'
+const modeOf = (d: Drink): CoffeeMode =>
+  d.coffeeId ? 'katalog' : d.partial ? 'czesciowo' : d.noname ? 'noname' : d.place === 'kawiarnia' ? 'czesciowo' : 'noname'
 
 export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () => void }) {
   const [d, setD] = useState<Drink>(initial)
@@ -133,6 +138,10 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const [newSpot, setNewSpot] = useState<string | null>(null)
   const [cafeQ, setCafeQ] = useState('')
   const [mode, setMode] = useState<CoffeeMode>(modeOf(initial))
+  const [pRoaster, setPRoaster] = useState('')
+  useEffect(() => {
+    if (initial.partial?.roasterId) db.roasters.get(initial.partial.roasterId).then((r) => r && setPRoaster(r.name))
+  }, [initial.partial?.roasterId])
 
   const cm = useMemo(() => new Map(coffees.map((c) => [c.id!, c])), [coffees])
   const avail = bags.filter((b) => bagActive(b) || b.id === initial.bagId).sort((a, b) => b.portionsLeft - a.portionsLeft || a.catalogNo - b.catalogNo)
@@ -158,8 +167,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
 
   const chooseSpot = (s: Spot) => {
     setD((p) => ({ ...p, spotId: s.id, noname: undefined, coffeeId: undefined, partial: undefined, ...spotCoffee(s) }))
-    setMode(s.coffee === 'noname' ? 'noname' : typeof s.coffee === 'number' ? 'katalog' : 'noname')
-    if (s.coffee === undefined) set('noname', true)
+    setMode(typeof s.coffee === 'number' ? 'katalog' : s.coffee === 'speciality' ? 'czesciowo' : 'noname')
   }
   const addSpot = async () => {
     const name = newSpot?.trim()
@@ -185,6 +193,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       if (mode !== 'katalog') delete rec.coffeeId
       if (mode !== 'noname') delete rec.noname; else rec.noname = true
       if (mode !== 'czesciowo') delete rec.partial
+      else rec.partial = { ...(rec.partial ?? { countries: [] }), roasterId: await roasterIdByName(pRoaster) }
       if (rec.place === 'kawiarnia') delete rec.spotId
       else delete rec.cafeId
     }
@@ -288,7 +297,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       {(d.place === 'kawiarnia' || d.place === 'inne') && <>
         <Field label="Kawa">
           <div className="seg">
-            {([['noname', 'NONAME'], ['katalog', 'Z katalogu'], ['czesciowo', 'Nie pamiętam dokładnie'], ['niewiem', 'Nie wiem']] as const).map(([m, l]) => (
+            {([['noname', 'NONAME'], ['czesciowo', 'Jakaś speciality'], ['katalog', 'Z katalogu']] as const).map(([m, l]) => (
               <button key={m} className={mode === m ? 'on' : ''} onClick={() => { setMode(m); if (m === 'katalog' && !d.coffeeId) setPicking(true) }}>{l}</button>
             ))}
           </div>
@@ -300,11 +309,17 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
         )}
         {mode === 'czesciowo' && (
           <div className="box">
-            <div className="muted small">Wpisz, co pamiętasz. Liczy się do statystyk krajów i obróbek.</div>
+            <div className="muted small">Opcjonalnie: wpisz, co pamiętasz (liczy się do statystyk palarni, krajów, odmian i obróbek). Możesz zostawić puste.</div>
+            <Field label="Palarnia">
+              <SuggestInput value={pRoaster} onChange={setPRoaster} suggestions={[...roasters.values()].map((r) => r.name)} />
+            </Field>
             <Field label="Kraj">
               <MultiInput value={partial.countries} onChange={(v) => set('partial', { ...partial, countries: v })} suggestions={COUNTRIES} placeholder="np. Brazylia" />
             </Field>
-            <Field label="Obróbka (jeśli pamiętasz)">
+            <Field label="Odmiana">
+              <MultiInput value={partial.varieties ?? []} onChange={(v) => set('partial', { ...partial, varieties: v })} suggestions={VARIETIES} placeholder="np. Gesha" />
+            </Field>
+            <Field label="Obróbka">
               <SuggestInput value={partial.process ?? ''} onChange={(v) => set('partial', { ...partial, process: v || undefined })} suggestions={PROCESSES} />
             </Field>
           </div>

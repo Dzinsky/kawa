@@ -63,10 +63,9 @@ export function Statystyki() {
     const kind = count(drinks.map((d) => {
       const c = cm.get(d.coffeeId ?? bm.get(d.bagId ?? -1)?.coffeeId ?? -1)
       if (c) return '✨ Speciality (znana kawa)'
-      if (d.partial) return '🤔 Speciality (nie pamiętam dokładnie)'
+      if (d.partial) return '🤔 Jakaś speciality'
       if (d.noname) return '🥤 NONAME'
-      if (d.place === 'kawiarnia') return '☕ Kawiarnia (kawa nieznana)'
-      return '❓ Nie wiem'
+      return '🥤 NONAME'
     }))
     const homeGrams = drinks.filter((d) => d.place === 'dom').reduce((a, d) => a + (d.grams ?? 0), 0)
     const treats = stock.filter((e) => e.type === 'treat' && inYear(e.date))
@@ -91,8 +90,8 @@ export function Statystyki() {
       daysWith: days.size, withCoffee,
       countries: count([...withCoffee.flatMap((c) => c.countries), ...drinks.flatMap((d) => d.partial?.countries ?? [])]),
       processes: count([...withCoffee.map((c) => c.process), ...drinks.map((d) => d.partial?.process)].filter(Boolean) as string[]),
-      varieties: count(withCoffee.flatMap((c) => [...c.varieties, ...(c.isBlend ? [BLEND] : [])])),
-      roastersR: count(withCoffee.map((c) => roasters.get(c.roasterId ?? -1)?.name).filter(Boolean) as string[]),
+      varieties: count([...withCoffee.flatMap((c) => [...c.varieties, ...(c.isBlend ? [BLEND] : [])]), ...drinks.flatMap((d) => d.partial?.varieties ?? [])]),
+      roastersR: count([...withCoffee.map((c) => c.roasterId), ...drinks.map((d) => d.partial?.roasterId)].map((id) => roasters.get(id ?? -1)?.name).filter(Boolean) as string[]),
       coffeesR: count(withCoffee.map((c) => { const r = roasters.get(c.roasterId ?? -1)?.name; return r ? `${c.name} · ${r}` : c.name })),
       methodsR: count(drinks.map((d) => methods.find((m) => m.id === d.methodId)?.name).filter(Boolean) as string[]),
       cafeRows, cities, avgFirst,
@@ -125,7 +124,7 @@ export function Statystyki() {
         <Bars title="Miejsca" rows={s.byPlace} total={s.total} note="Dom, kawiarnie i każde zapisane miejsce osobno." />
         <Bars title="Jaka kawa" rows={s.kind} total={s.total} />
         <Bars title="Metody" rows={s.methodsR} total={s.total} />
-        <Bars title="Kraje" rows={s.countries} note="Kawy z kilku krajów liczą się do każdego z nich. Wliczone też kawy „nie pamiętam dokładnie”." />
+        <Bars title="Kraje" rows={s.countries} note="Kawy z kilku krajów liczą się do każdego z nich. Wliczone też „jakaś speciality”, jeśli wpisałeś kraj." />
         <Bars title="Obróbka" rows={s.processes} />
         <Bars title="Odmiany" rows={s.varieties} note="Kawy z udziałem odmiany: mieszanka liczy się do każdej odmiany." />
         <Bars title="Palarnie" rows={s.roastersR} />

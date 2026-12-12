@@ -74,14 +74,16 @@ export interface Spot {
   id?: number
   name: string
   icon: string
-  coffee?: 'noname' | number // domyślna kawa: NONAME albo kawa z katalogu
+  coffee?: 'noname' | 'speciality' | number // domyślna kawa: NONAME, jakaś speciality albo kawa z katalogu
   quick: boolean // szybki przycisk +1 na ekranie głównym
   order: number
 }
 
 /** Częściowa wiedza o kawie: "jakaś Brazylia" */
 export interface PartialCoffee {
+  roasterId?: number
   countries: string[]
+  varieties?: string[]
   process?: string
 }
 
@@ -144,9 +146,18 @@ class KawaDB extends Dexie {
         else if (d.place === 'bandzie') { d.place = 'inne'; d.spotId = bandzie; d.noname = true }
       })
     })
+    // v3: usunięte "nie wiem" — kawiarnia → jakaś speciality, reszta → NONAME
+    this.version(3).stores({}).upgrade(async (tx) => {
+      await tx.table('drinks').toCollection().modify((d: Drink) => {
+        if (d.place === 'dom' || d.coffeeId || d.noname || d.partial) return
+        if (d.place === 'kawiarnia') d.partial = { countries: [] }
+        else d.noname = true
+      })
+      await tx.table('spots').toCollection().modify((s: Spot) => { if (s.coffee === undefined) s.coffee = 'noname' })
+    })
     this.on('populate', async () => {
       await this.spots.bulkAdd([
-        { name: 'Biuro', icon: '🏢', quick: true, order: 0 },
+        { name: 'Biuro', icon: '🏢', coffee: 'noname', quick: true, order: 0 },
         { name: 'Po Bandzie', icon: '🎱', coffee: 'noname', quick: true, order: 1 },
       ])
       const names = ['AeroPress', 'V60', 'Espresso', 'Chemex', 'Kalita Wave', 'Batch brew', 'Cold brew', 'Kawa mleczna']

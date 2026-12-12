@@ -116,14 +116,14 @@ export async function seedDemo() {
         const cafeRoasters = CAFES[ci].r
         const options = COFFEES.map((c, i) => ({ c, i })).filter((x) => cafeRoasters.includes(x.c.r))
         const coffee = rnd() < 0.85 && options.length ? pick(options).i : undefined
-        await saveDrink({ date: iso, place: 'kawiarnia', cafeId: cafeIds[ci], coffeeId: coffee != null ? cIds[coffee] : undefined, methodId: pick([m('V60'), m('V60'), m('Espresso'), m('AeroPress'), m('Chemex'), m('Batch brew')]) })
+        await saveDrink({ date: iso, place: 'kawiarnia', cafeId: cafeIds[ci], coffeeId: coffee != null ? cIds[coffee] : undefined, partial: coffee == null ? { countries: rnd() < 0.5 ? ['Brazylia'] : [] } : undefined, methodId: pick([m('V60'), m('V60'), m('Espresso'), m('AeroPress'), m('Chemex'), m('Batch brew')]) })
       } else if (e.place === 'biuro') {
         await saveDrink({ date: iso, place: 'inne', spotId: biuro.id, coffeeId: cIds[9] })
       } else if (e.place === 'bandzie') {
         await saveDrink({ date: iso, place: 'inne', spotId: bandzie.id, noname: true })
       } else {
         const r = rnd()
-        if (r < 0.4) await saveDrink({ date: iso, place: 'inne', spotId: tomek, coffeeId: rnd() < 0.6 ? cIds[2] : undefined, noname: undefined, methodId: m('V60') })
+        if (r < 0.4) await saveDrink({ date: iso, place: 'inne', spotId: tomek, ...(rnd() < 0.6 ? { coffeeId: cIds[2] } : { partial: { countries: [] } }), methodId: m('V60') })
         else if (r < 0.65) await saveDrink({ date: iso, place: 'inne', spotId: rodzice, noname: true })
         else if (r < 0.85) await saveDrink({ date: iso, place: 'inne', partial: { countries: [pick(['Brazylia', 'Kolumbia', 'Etiopia'])] }, note: 'na mieście' })
         else await saveDrink({ date: iso, place: 'inne', noname: true, note: 'stacja paliw' })

@@ -217,7 +217,7 @@ h1, h2, h3 { margin: 0; }
 .quick-btn span { font-size: 22px; }
 .quick-btn b { flex: 1; }
 .quick-btn em { font-style: normal; color: var(--accent); font-weight: 800; }
-.seg { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
 .seg button { background: var(--bg2); border: 1px solid var(--line); border-radius: 10px; padding: 10px 8px; font-size: 14px; }
 .seg button.on { background: var(--accent); color: #241509; border-color: var(--accent); font-weight: 700; }
 .tile-inne { }
