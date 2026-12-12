@@ -148,7 +148,7 @@ export const VARIETIES = [
 ]
 export const PROCESSES = [
   'Washed', 'Natural', 'Honey', 'White honey', 'Yellow honey', 'Red honey', 'Black honey', 'Anaerobic natural',
-  'Anaerobic washed', 'Carbonic maceration', 'Wet hulled', 'Double fermentation', 'Thermal shock', 'Infused',
+  'Anaerobic washed', 'Carbonic maceration', 'Wet hulled', 'Double fermentation', 'Fake fermentation', 'Thermal shock', 'Infused',
   'Experimental',
 ]
 export const BLEND = 'BLEND'

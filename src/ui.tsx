@@ -76,6 +76,9 @@ export function MultiInput({ value, onChange, suggestions, placeholder, extra }:
         onBlur={() => text.trim() && add(text)} />
       {matches.length > 0 && (
         <div className="suggest">
+          {!matches.some((m) => m.toLowerCase() === text.trim().toLowerCase()) && (
+            <button type="button" className="own" onMouseDown={(e) => { e.preventDefault(); add(text) }}>＋ Dodaj „{text.trim()}”</button>
+          )}
           {matches.map((m) => <button type="button" key={m} onMouseDown={(e) => { e.preventDefault(); add(m) }}>{m}</button>)}
         </div>
       )}
@@ -89,13 +92,17 @@ export function SuggestInput({ value, onChange, suggestions, placeholder }: {
 }) {
   const [focus, setFocus] = useState(false)
   const q = value.trim().toLowerCase()
-  const matches = focus && q ? suggestions.filter((s) => s.toLowerCase().includes(q) && s !== value).slice(0, 6) : []
+  const exact = suggestions.some((s) => s.toLowerCase() === q)
+  const matches = focus && q && !exact ? suggestions.filter((s) => s.toLowerCase().includes(q)).slice(0, 6) : []
   return (
     <div className="multi">
       <input value={value} placeholder={placeholder} onChange={(e) => onChange(e.target.value)}
         onFocus={() => setFocus(true)} onBlur={() => setFocus(false)} />
       {matches.length > 0 && (
         <div className="suggest">
+          <button type="button" className="own" onMouseDown={(e) => { e.preventDefault(); (e.currentTarget.closest('.multi')?.querySelector('input') as HTMLInputElement)?.blur() }}>
+            ＋ Użyj „{value.trim()}”
+          </button>
           {matches.map((m) => <button type="button" key={m} onMouseDown={(e) => { e.preventDefault(); onChange(m) }}>{m}</button>)}
         </div>
       )}

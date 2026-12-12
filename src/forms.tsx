@@ -75,12 +75,12 @@ export function CoffeeForm({ initial, title, onClose, onSaved }: {
       <Field label="Region">
         <MultiInput value={c.regions} onChange={(v) => set('regions', v)} suggestions={regions} placeholder="np. Guji, Huila" />
       </Field>
-      <Field label="Odmiana botaniczna" hint="Jedna, kilka albo BLEND">
+      <Field label="Odmiana botaniczna" hint="Jedna, kilka albo BLEND. Możesz wpisać dowolną">
         <MultiInput value={c.varieties} onChange={(v) => set('varieties', v)} suggestions={varieties} placeholder="np. Gesha"
           extra={<button type="button" className={'chip small' + (c.isBlend ? ' on' : '')} onClick={() => set('isBlend', !c.isBlend)}>BLEND</button>} />
       </Field>
       {coffeeType(c) && <div className="type-hint">Typ: <b>{coffeeType(c)}</b></div>}
-      <Field label="Obróbka">
+      <Field label="Obróbka" hint="Wybierz z podpowiedzi albo wpisz dowolną własną">
         <SuggestInput value={c.process} onChange={(v) => set('process', v)} suggestions={processes} placeholder="np. Natural" />
       </Field>
       <div className="row2">
