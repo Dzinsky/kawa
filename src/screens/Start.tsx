@@ -154,6 +154,9 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const cafeUses = useLiveQuery(async () => (await db.drinks.where('place').equals('kawiarnia').toArray()).map((x) => ({ id: x.cafeId, date: x.date })), []) ?? []
   const spotUses = useLiveQuery(async () => (await db.drinks.where('place').equals('inne').toArray()).map((x) => ({ id: x.spotId, date: x.date })), []) ?? []
   const [spotQ, setSpotQ] = useState('')
+  const [moreMethods, setMoreMethods] = useState(false)
+  const [newMethod, setNewMethod] = useState('')
+  const placeDrinks = useLiveQuery(() => db.drinks.where('place').equals(initial.place).toArray(), [initial.place]) ?? []
   const roasters = useRoasterMap()
   const [picking, setPicking] = useState(false)
   const [newCafe, setNewCafe] = useState(false)
@@ -189,6 +192,25 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     const sel = spots.find((x) => x.id === d.spotId)
     return sel && !spotShort.includes(sel) ? [...spotShort, sel] : spotShort
   }, [spots, spotQ, spotShort, d.spotId])
+
+  // Metody: 3 najczęstsze w tym konkretnym miejscu (dom / ta kawiarnia / to miejsce)
+  const topMethods = useMemo(() => {
+    const here = placeDrinks.filter((x) => x.id !== d.id && (d.place === 'kawiarnia' ? x.cafeId === d.cafeId : d.place === 'inne' ? x.spotId === d.spotId : true))
+    const pool = here.some((x) => x.methodId) ? here : placeDrinks
+    const cnt = new Map<number, number>()
+    for (const x of pool) if (x.methodId) cnt.set(x.methodId, (cnt.get(x.methodId) ?? 0) + 1)
+    const ranked = [...methods].sort((a, b) => (cnt.get(b.id!) ?? 0) - (cnt.get(a.id!) ?? 0) || a.order - b.order)
+    const top = ranked.slice(0, 3)
+    const sel = methods.find((m) => m.id === d.methodId)
+    return sel && !top.includes(sel) ? [...top, sel] : top
+  }, [placeDrinks, methods, d.place, d.cafeId, d.spotId, d.methodId, d.id])
+  const addMethod = async () => {
+    const name = newMethod.trim()
+    if (!name) return
+    const dup = methods.find((m) => norm(m.name) === norm(name))
+    const id = dup ? dup.id! : await db.methods.add({ name, order: (methods.at(-1)?.order ?? 0) + 1 })
+    set('methodId', id); setNewMethod(''); setMoreMethods(false)
+  }
 
   const chooseSpot = (s: Spot) => {
     setD((p) => ({ ...p, spotId: s.id, noname: undefined, coffeeId: undefined, partial: undefined, ...spotCoffee(s) }))
@@ -367,8 +389,21 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
 
       {(d.place === 'dom' || d.place === 'kawiarnia' || d.place === 'inne') && (
         <Field label={d.place === 'inne' ? 'Metoda (opcjonalnie)' : 'Metoda'}>
-          <Chips value={d.methodId} onChange={(v) => set('methodId', v === d.methodId ? undefined : v)}
-            options={methods.map((m) => ({ value: m.id!, label: m.name }))} />
+          <div className="chips">
+            {(moreMethods ? methods : topMethods).map((m) => (
+              <button key={m.id} type="button" className={'chip' + (m.id === d.methodId ? ' on' : '')}
+                onClick={() => { set('methodId', m.id === d.methodId ? undefined : m.id); setMoreMethods(false) }}>{m.name}</button>
+            ))}
+            {methods.length > topMethods.length && !moreMethods && <button type="button" className="chip add" onClick={() => setMoreMethods(true)}>+ więcej</button>}
+            {moreMethods && <button type="button" className="chip add" onClick={() => setMoreMethods(false)}>zwiń</button>}
+          </div>
+          {moreMethods && (
+            <div className="row-btns">
+              <input placeholder="Nowa metoda, np. Origami" value={newMethod} onChange={(e) => setNewMethod(e.target.value)}
+                onKeyDown={(e) => e.key === 'Enter' && addMethod()} />
+              <button type="button" className="btn" onClick={addMethod}>Dodaj</button>
+            </div>
+          )}
         </Field>
       )}
 
