@@ -4,3 +4,9 @@ import './index.css'
 import App from './App'
 
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>)
+
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  navigator.serviceWorker.register('./sw.js')
+}
+// Poproś przeglądarkę, żeby nie czyściła danych aplikacji
+navigator.storage?.persist?.()
