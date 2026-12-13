@@ -14,6 +14,29 @@ export function spotCoffee(s?: Spot): Partial<Drink> {
   return { noname: true }
 }
 
+/**
+ * Krótka lista: 4 najczęstsze z ostatnich 2 miesięcy (stała kolejność)
+ * + 2 ostatnio używane spoza tej czwórki (np. kilka dni u znajomego),
+ * uzupełnione domyślną kolejnością.
+ */
+export function shortlist<T extends { id?: number }>(items: T[], uses: { id?: number; date: string }[], fallback: (a: T, b: T) => number, top = 4, recent = 2): T[] {
+  const since = new Date(Date.now() - 60 * 864e5).toISOString()
+  const freq = new Map<number, number>(), last = new Map<number, string>()
+  for (const u of uses) {
+    if (u.id == null) continue
+    if (u.date >= since) freq.set(u.id, (freq.get(u.id) ?? 0) + 1)
+    if ((last.get(u.id) ?? '') < u.date) last.set(u.id, u.date)
+  }
+  const byLast = (a: T, b: T) => (last.get(b.id!) ?? '').localeCompare(last.get(a.id!) ?? '')
+  const frequent = items.filter((x) => freq.get(x.id!))
+    .sort((a, b) => (freq.get(b.id!) ?? 0) - (freq.get(a.id!) ?? 0) || byLast(a, b)).slice(0, top)
+  const rest = items.filter((x) => !frequent.includes(x))
+  const recents = rest.filter((x) => last.has(x.id!)).sort(byLast).slice(0, recent)
+  const out = [...frequent, ...recents]
+  for (const x of [...items].sort(fallback)) { if (out.length >= top + recent) break; if (!out.includes(x)) out.push(x) }
+  return out
+}
+
 export function useSpots() {
   return useLiveQuery(() => db.spots.orderBy('order').toArray(), []) ?? []
 }
@@ -128,10 +151,9 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const coffees = useLiveQuery(() => db.coffees.toArray(), []) ?? []
   const cafes = useLiveQuery(() => db.cafes.toArray(), []) ?? []
   const spots = useSpots()
-  const recentCafeIds = useLiveQuery(async () => {
-    const ds = await db.drinks.where('place').equals('kawiarnia').reverse().sortBy('date')
-    return [...new Set(ds.map((x) => x.cafeId).filter(Boolean))] as number[]
-  }, []) ?? []
+  const cafeUses = useLiveQuery(async () => (await db.drinks.where('place').equals('kawiarnia').toArray()).map((x) => ({ id: x.cafeId, date: x.date })), []) ?? []
+  const spotUses = useLiveQuery(async () => (await db.drinks.where('place').equals('inne').toArray()).map((x) => ({ id: x.spotId, date: x.date })), []) ?? []
+  const [spotQ, setSpotQ] = useState('')
   const roasters = useRoasterMap()
   const [picking, setPicking] = useState(false)
   const [newCafe, setNewCafe] = useState(false)
@@ -158,12 +180,16 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
 
   const cafeList = useMemo(() => {
     const q = cafeQ.trim().toLowerCase()
-    const sorted = [...cafes].sort((a, b) => {
-      const ia = recentCafeIds.indexOf(a.id!), ib = recentCafeIds.indexOf(b.id!)
-      return (ia < 0 ? 999 : ia) - (ib < 0 ? 999 : ib) || a.name.localeCompare(b.name)
-    })
-    return q ? sorted.filter((c) => (c.name + ' ' + c.city).toLowerCase().includes(q)) : sorted.slice(0, 8)
-  }, [cafes, cafeQ, recentCafeIds])
+    if (q) return cafes.filter((c) => (c.name + ' ' + c.city).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name))
+    return shortlist(cafes, cafeUses, (a, b) => a.name.localeCompare(b.name))
+  }, [cafes, cafeQ, cafeUses])
+  const spotShort = useMemo(() => shortlist(spots, spotUses, (a, b) => a.order - b.order), [spots, spotUses])
+  const spotList = useMemo(() => {
+    const q = spotQ.trim().toLowerCase()
+    if (q) return spots.filter((x) => x.name.toLowerCase().includes(q))
+    const sel = spots.find((x) => x.id === d.spotId)
+    return sel && !spotShort.includes(sel) ? [...spotShort, sel] : spotShort
+  }, [spots, spotQ, spotShort, d.spotId])
 
   const chooseSpot = (s: Spot) => {
     setD((p) => ({ ...p, spotId: s.id, noname: undefined, coffeeId: undefined, partial: undefined, ...spotCoffee(s) }))
@@ -174,7 +200,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     if (!name) return
     const last = spots.at(-1)?.order ?? 0
     const id = await db.spots.add({ name, icon: '📍', quick: false, order: last + 1 })
-    setNewSpot(null)
+    setNewSpot(null); setSpotQ('')
     setD((p) => ({ ...p, spotId: id, noname: true, coffeeId: undefined, partial: undefined }))
     setMode('noname')
   }
@@ -278,9 +304,12 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
 
       {d.place === 'inne' && (
         <Field label="Miejsce">
+          {spots.length > spotShort.length && (
+            <input className="search" placeholder={`Szukaj miejsca… (wszystkich: ${spots.length})`} value={spotQ} onChange={(e) => setSpotQ(e.target.value)} />
+          )}
           <div className="chips">
-            {spots.map((s) => (
-              <button key={s.id} className={'chip' + (s.id === d.spotId ? ' on' : '')} onClick={() => chooseSpot(s)}>{s.icon} {s.name}</button>
+            {spotList.map((s) => (
+              <button key={s.id} className={'chip' + (s.id === d.spotId ? ' on' : '')} onClick={() => { chooseSpot(s); setSpotQ('') }}>{s.icon} {s.name}</button>
             ))}
             {newSpot === null && <button className="chip add" onClick={() => setNewSpot('')}>+ Nowe miejsce</button>}
           </div>
