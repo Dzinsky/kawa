@@ -4,7 +4,7 @@ import {
   db, type Coffee, type Bag, type RoastProfile, COUNTRIES, VARIETIES, PROCESSES, nextCatalogNo, nowIso, fmtNo,
   getSettings, coffeeType,
 } from './db'
-import { Sheet, Field, Chips, MultiInput, SuggestInput, CoffeeLine, useRoasters, useRoasterMap, resizeImage, toast } from './ui'
+import { Sheet, Field, Chips, MultiInput, SuggestInput, CoffeeLine, useRoasters, useRoasterMap, resizeImage, toast, norm } from './ui'
 
 const emptyCoffee = (): Coffee => ({
   name: '', countries: [], regions: [], details: '', varieties: [], isBlend: false, process: '', altitude: '',
@@ -15,7 +15,7 @@ export async function roasterIdByName(name: string): Promise<number | undefined>
   const n = name.trim()
   if (!n) return undefined
   const all = await db.roasters.toArray()
-  const found = all.find((r) => r.name.toLowerCase() === n.toLowerCase())
+  const found = all.find((r) => norm(r.name) === norm(n))
   return found ? found.id : db.roasters.add({ name: n })
 }
 

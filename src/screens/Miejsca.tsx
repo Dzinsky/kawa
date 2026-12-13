@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Spot } from '../db'
-import { Sheet, Field, Chips, CoffeeLine, useRoasterMap, toast } from '../ui'
+import { Sheet, Field, Chips, CoffeeLine, useRoasterMap, toast, norm } from '../ui'
 import { CoffeePicker } from '../forms'
 import { useSpots } from './Start'
 
@@ -50,6 +50,8 @@ function SpotForm({ spot, onClose }: { spot: Spot; onClose: () => void }) {
 
   const save = async () => {
     if (!s.name.trim()) { toast('Podaj nazwę'); return }
+    const dup = (await db.spots.toArray()).find((x) => x.id !== s.id && norm(x.name) === norm(s.name))
+    if (dup) { toast(`Miejsce „${dup.name}” już istnieje`); return }
     const rec = { ...s, name: s.name.trim() }
     if (rec.coffee === undefined) rec.coffee = 'noname'
     await db.spots.put(rec)

@@ -4,7 +4,7 @@ import {
   db, type Drink, type Place, type Spot, type Coffee, type Roaster, PLACES, saveDrink, nowIso, getSettings, bagActive, fmtNo,
   deleteDrink, type Cafe, COUNTRIES, PROCESSES, VARIETIES,
 } from '../db'
-import { Sheet, Field, Chips, DateTime, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge } from '../ui'
+import { Sheet, Field, Chips, DateTime, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge, norm } from '../ui'
 import { CoffeePicker, roasterIdByName } from '../forms'
 
 /** Domyślna kawa zapisanego miejsca */
@@ -157,7 +157,6 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const roasters = useRoasterMap()
   const [picking, setPicking] = useState(false)
   const [newCafe, setNewCafe] = useState(false)
-  const [newSpot, setNewSpot] = useState<string | null>(null)
   const [cafeQ, setCafeQ] = useState('')
   const [mode, setMode] = useState<CoffeeMode>(modeOf(initial))
   const [pRoaster, setPRoaster] = useState('')
@@ -179,14 +178,14 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   }, [bag?.id]) // eslint-disable-line
 
   const cafeList = useMemo(() => {
-    const q = cafeQ.trim().toLowerCase()
-    if (q) return cafes.filter((c) => (c.name + ' ' + c.city).toLowerCase().includes(q)).sort((a, b) => a.name.localeCompare(b.name))
+    const q = norm(cafeQ)
+    if (q) return cafes.filter((c) => norm(c.name + ' ' + c.city).includes(q)).sort((a, b) => a.name.localeCompare(b.name))
     return shortlist(cafes, cafeUses, (a, b) => a.name.localeCompare(b.name))
   }, [cafes, cafeQ, cafeUses])
   const spotShort = useMemo(() => shortlist(spots, spotUses, (a, b) => a.order - b.order), [spots, spotUses])
   const spotList = useMemo(() => {
-    const q = spotQ.trim().toLowerCase()
-    if (q) return spots.filter((x) => x.name.toLowerCase().includes(q))
+    const q = norm(spotQ)
+    if (q) return spots.filter((x) => norm(x.name).includes(q))
     const sel = spots.find((x) => x.id === d.spotId)
     return sel && !spotShort.includes(sel) ? [...spotShort, sel] : spotShort
   }, [spots, spotQ, spotShort, d.spotId])
@@ -195,12 +194,15 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     setD((p) => ({ ...p, spotId: s.id, noname: undefined, coffeeId: undefined, partial: undefined, ...spotCoffee(s) }))
     setMode(typeof s.coffee === 'number' ? 'katalog' : s.coffee === 'speciality' ? 'czesciowo' : 'noname')
   }
+  const spotExact = spots.find((x) => norm(x.name) === norm(spotQ))
+  const cafeExact = cafes.some((x) => norm(x.name) === norm(cafeQ))
   const addSpot = async () => {
-    const name = newSpot?.trim()
+    const name = spotQ.trim().replace(/\s+/g, ' ')
     if (!name) return
+    if (spotExact) { chooseSpot(spotExact); setSpotQ(''); return }
     const last = spots.at(-1)?.order ?? 0
     const id = await db.spots.add({ name, icon: '📍', quick: false, order: last + 1 })
-    setNewSpot(null); setSpotQ('')
+    setSpotQ('')
     setD((p) => ({ ...p, spotId: id, noname: true, coffeeId: undefined, partial: undefined }))
     setMode('noname')
   }
@@ -293,10 +295,14 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
               <span><b>{cafe.name}</b> <span className="muted">{cafe.city}</span></span><span className="muted">zmień</span>
             </button>
           ) : <>
-            <input className="search" placeholder="Szukaj kawiarni…" value={cafeQ} onChange={(e) => setCafeQ(e.target.value)} />
+            <input className="search" placeholder="Szukaj lub dodaj kawiarnię…" value={cafeQ} onChange={(e) => setCafeQ(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter' && cafeList.length === 1) set('cafeId', cafeList[0].id) }} />
             <div className="chips">
               {cafeList.map((c) => <button key={c.id} className="chip" onClick={() => set('cafeId', c.id)}>{c.name}<small> {c.city}</small></button>)}
-              <button className="chip add" onClick={() => setNewCafe(true)}>+ Nowa kawiarnia</button>
+              {cafeQ.trim() && cafeList.length === 0 && <span className="muted small">Brak takiej kawiarni.</span>}
+              <button className="chip add" onClick={() => setNewCafe(true)}>
+                {cafeQ.trim() ? (cafeExact ? `+ „${cafeQ.trim()}” w innym mieście` : `+ Dodaj „${cafeQ.trim()}”`) : '+ Nowa kawiarnia'}
+              </button>
             </div>
           </>}
         </Field>
@@ -304,22 +310,16 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
 
       {d.place === 'inne' && (
         <Field label="Miejsce">
-          {spots.length > spotShort.length && (
-            <input className="search" placeholder={`Szukaj miejsca… (wszystkich: ${spots.length})`} value={spotQ} onChange={(e) => setSpotQ(e.target.value)} />
-          )}
+          <input className="search" placeholder={spots.length > spotShort.length ? `Szukaj lub dodaj miejsce… (wszystkich: ${spots.length})` : 'Szukaj lub dodaj miejsce…'}
+            value={spotQ} onChange={(e) => setSpotQ(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') { if (spotList.length === 1) { chooseSpot(spotList[0]); setSpotQ('') } else addSpot() } }} />
           <div className="chips">
             {spotList.map((s) => (
               <button key={s.id} className={'chip' + (s.id === d.spotId ? ' on' : '')} onClick={() => { chooseSpot(s); setSpotQ('') }}>{s.icon} {s.name}</button>
             ))}
-            {newSpot === null && <button className="chip add" onClick={() => setNewSpot('')}>+ Nowe miejsce</button>}
+            {spotQ.trim() && !spotExact && <button className="chip add" onClick={addSpot}>+ Dodaj „{spotQ.trim()}”</button>}
           </div>
-          {newSpot !== null && (
-            <div className="row-btns">
-              <input autoFocus placeholder="np. U Tomka, Stacja paliw, Pociąg" value={newSpot}
-                onChange={(e) => setNewSpot(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addSpot()} />
-              <button className="btn primary" onClick={addSpot}>Dodaj</button>
-            </div>
-          )}
+          {!spotQ.trim() && <span className="field-hint">Nowe miejsce: wpisz nazwę, np. „U Tomka”. Jeśli już istnieje, podpowie się.</span>}
         </Field>
       )}
 
@@ -387,6 +387,8 @@ export function CafeForm({ initial, initialName, onClose, onSaved }: {
 
   const save = async () => {
     if (!name.trim()) { toast('Podaj nazwę'); return }
+    const dup = (await db.cafes.toArray()).find((x) => x.id !== initial?.id && norm(x.name) === norm(name) && norm(x.city) === norm(city))
+    if (dup) { toast(`Kawiarnia „${dup.name}”${dup.city ? ' (' + dup.city + ')' : ''} już istnieje`); return }
     const roasterIds: number[] = []
     for (const r of rs) { const id = await roasterIdByName(r); if (id) roasterIds.push(id) }
     const rec: Cafe = { ...initial, name: name.trim(), city: city.trim(), roasterIds }

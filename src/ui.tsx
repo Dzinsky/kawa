@@ -196,3 +196,7 @@ export function toast(msg: string) {
   setTimeout(() => el.classList.add('show'), 10)
   setTimeout(() => { el.classList.remove('show'); setTimeout(() => el.remove(), 300) }, 2200)
 }
+
+/** Do porównywania nazw: bez wielkości liter, polskich znaków i nadmiarowych spacji */
+export const norm = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim()
