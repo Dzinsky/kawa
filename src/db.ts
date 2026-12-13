@@ -101,6 +101,55 @@ export interface Drink {
   noname?: boolean // kawa nie-speciality
   partial?: PartialCoffee
   note?: string
+  journal?: Journal
+}
+
+/** Coffee journal: przepis + profil smakowy */
+export interface Journal {
+  // przepis
+  dose?: number // g kawy
+  water?: number // g wody
+  temp?: number // °C
+  grinder?: string
+  grind?: string // nastawa
+  time?: string // np. 2:30
+  waterType?: string
+  technique?: string
+  // profil smakowy
+  rating?: number // 1–10
+  acidity?: number // 1–5
+  sweetness?: number
+  body?: number
+  bitterness?: number
+  finish?: number
+  notes?: string[] // wyczute nuty
+  comment?: string
+  nextTime?: string
+  best?: boolean // najlepszy przepis na tę kawę
+}
+
+export const FLAVOR_NOTES = [
+  'cytryna', 'limonka', 'grejpfrut', 'pomarańcza', 'bergamotka', 'mandarynka', 'truskawka', 'malina', 'jagoda',
+  'czarna porzeczka', 'wiśnia', 'czereśnia', 'brzoskwinia', 'morela', 'nektarynka', 'ananas', 'mango', 'marakuja',
+  'liczi', 'arbuz', 'zielone jabłko', 'czerwone jabłko', 'gruszka', 'winogrono', 'śliwka', 'suszona śliwka',
+  'rodzynki', 'figa', 'daktyl', 'jaśmin', 'kwiat pomarańczy', 'hibiskus', 'róża', 'lawenda', 'czarna herbata',
+  'zielona herbata', 'earl grey', 'karmel', 'miód', 'panela', 'brązowy cukier', 'trzcina cukrowa', 'toffi', 'syrop klonowy',
+  'mleczna czekolada', 'gorzka czekolada', 'kakao', 'orzech laskowy', 'migdał', 'orzech włoski', 'wanilia', 'cynamon',
+  'kardamon', 'goździk', 'pieprz', 'imbir', 'wino', 'rum', 'whisky', 'tytoń', 'cedr', 'guma balonowa',
+]
+
+/** Czy journal ma jakąkolwiek treść */
+export const hasJournal = (j?: Journal) =>
+  !!j && Object.entries(j).some(([k, v]) => k !== 'best' && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0))
+
+export const ratioText = (j?: Journal) => (j?.dose && j?.water ? `1:${(j.water / j.dose).toFixed(1).replace('.0', '')}` : '')
+
+export function recipeSummary(j?: Journal): string {
+  if (!j) return ''
+  return [
+    j.dose && `${j.dose} g`, j.water && `${j.water} g wody`, ratioText(j) && `(${ratioText(j)})`, j.temp && `${j.temp}°C`,
+    j.time, [j.grinder, j.grind].filter(Boolean).join(' '),
+  ].filter(Boolean).join(' · ')
 }
 
 export interface Settings {

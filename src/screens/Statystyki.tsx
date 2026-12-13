@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, PLACES, BLEND, fmtNo } from '../db'
+import { db, PLACES, BLEND, fmtNo, hasJournal } from '../db'
 import { Chips, Empty, useRoasterMap } from '../ui'
 
 type Row = { label: string; n: number }
@@ -92,6 +92,20 @@ export function Statystyki() {
       processes: count([...withCoffee.map((c) => c.process), ...drinks.map((d) => d.partial?.process)].filter(Boolean) as string[]),
       varieties: count([...withCoffee.flatMap((c) => [...c.varieties, ...(c.isBlend ? [BLEND] : [])]), ...drinks.flatMap((d) => d.partial?.varieties ?? [])]),
       roastersR: count([...withCoffee.map((c) => c.roasterId), ...drinks.map((d) => d.partial?.roasterId)].map((id) => roasters.get(id ?? -1)?.name).filter(Boolean) as string[]),
+      topRated: (() => {
+        const g = new Map<string, number[]>()
+        for (const d of drinks) {
+          const r = d.journal?.rating
+          const c = cm.get(d.coffeeId ?? bm.get(d.bagId ?? -1)?.coffeeId ?? -1)
+          if (!r || !c) continue
+          const rn = roasters.get(c.roasterId ?? -1)?.name
+          const k = rn ? `${c.name} · ${rn}` : c.name
+          g.set(k, [...(g.get(k) ?? []), r])
+        }
+        return [...g.entries()].map(([label, rs]) => ({ label, avg: rs.reduce((a, b) => a + b, 0) / rs.length, n: rs.length }))
+          .sort((a, b) => b.avg - a.avg || b.n - a.n).slice(0, 10)
+      })(),
+      journalCount: drinks.filter((d) => hasJournal(d.journal)).length,
       coffeesR: count(withCoffee.map((c) => { const r = roasters.get(c.roasterId ?? -1)?.name; return r ? `${c.name} · ${r}` : c.name })),
       methodsR: count(drinks.map((d) => methods.find((m) => m.id === d.methodId)?.name).filter(Boolean) as string[]),
       cafeRows, cities, avgFirst,
@@ -117,6 +131,7 @@ export function Statystyki() {
           <div className="kpi"><b>{s.bagsYear.length}</b><span>kupionych paczek</span></div>
           <div className="kpi"><b>{Math.round(s.spent)} zł</b><span>na ziarno</span></div>
           <div className="kpi"><b>{s.treats.length}</b><span>poczęstunków 🎁</span></div>
+          <div className="kpi"><b>{s.journalCount}</b><span>wpisów w journalu 📓</span></div>
         </div>
         <p className="muted small">* w dni, w które piłeś kawę</p>
 
@@ -129,6 +144,18 @@ export function Statystyki() {
         <Bars title="Odmiany" rows={s.varieties} note="Kawy z udziałem odmiany: mieszanka liczy się do każdej odmiany." />
         <Bars title="Palarnie" rows={s.roastersR} />
         <Bars title="Najczęściej pite kawy" rows={s.coffeesR} />
+        {s.topRated.length > 0 && (
+          <div className="card">
+            <h3>⭐ Najwyżej oceniane (journal)</h3>
+            {s.topRated.map((r) => (
+              <div key={r.label} className="bar">
+                <span className="bar-label">{r.label}</span>
+                <span className="bar-track"><span className="bar-fill" style={{ width: `${r.avg * 10}%` }} /></span>
+                <span className="bar-n">{r.avg.toFixed(1)}<small> ×{r.n}</small></span>
+              </div>
+            ))}
+          </div>
+        )}
         <Bars title="Kawiarnie" rows={s.cafeRows} />
         <Bars title="Miasta (kawiarnie)" rows={s.cities} />
         <Bars title="Czym częstowałeś" rows={s.treatTop} />

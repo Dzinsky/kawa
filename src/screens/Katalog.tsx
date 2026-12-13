@@ -3,7 +3,9 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Coffee, type Cafe, type Roaster, coffeeType, fmtNo, bagActive } from '../db'
 import { Sheet, Field, Chips, CoffeeLine, useRoasterMap, Empty, toast, fmtDate } from '../ui'
 import { CoffeeForm, BagForm } from '../forms'
-import { CafeForm } from './Start'
+import { CafeForm, DrinkForm } from './Start'
+import { JournalHistory } from '../journal'
+import type { Drink } from '../db'
 
 type Tab = 'kawy' | 'palarnie' | 'kawiarnie' | 'metody'
 
@@ -60,9 +62,11 @@ export function CoffeeDetail({ id, onClose, onCopy }: { id: number; onClose: () 
   const drinks = useLiveQuery(() => db.drinks.where('coffeeId').equals(id).count(), [id]) ?? 0
   const [edit, setEdit] = useState(false)
   const [newBag, setNewBag] = useState(false)
+  const [openDrink, setOpenDrink] = useState<Drink | null>(null)
   if (!c) return null
   if (edit) return <CoffeeForm initial={c} onClose={() => setEdit(false)} />
   if (newBag) return <BagForm coffeeId={id} onClose={() => setNewBag(false)} />
+  if (openDrink) return <DrinkForm initial={openDrink} onClose={() => setOpenDrink(null)} />
 
   const del = async () => {
     if (bags.length || drinks) { toast('Kawa ma paczki lub wypicia, nie można usunąć'); return }
@@ -77,16 +81,18 @@ export function CoffeeDetail({ id, onClose, onCopy }: { id: number; onClose: () 
   ]
   return (
     <Sheet title={c.name} onClose={onClose}
-      footer={<div className="row-btns wrap">
-        <button className="btn primary" onClick={() => setNewBag(true)}>📦 Nowa paczka tej kawy</button>
-        <button className="btn" onClick={() => onCopy(c)}>⧉ Kopiuj jako nową kawę</button>
-        <button className="btn" onClick={() => setEdit(true)}>✏️ Edytuj</button>
-        <button className="btn danger" onClick={del}>🗑</button>
+      footer={<div className="row-btns">
+        <button className="btn primary grow" onClick={() => setNewBag(true)}>📦 Nowa paczka</button>
+        <button className="btn" onClick={() => onCopy(c)} title="Kopiuj jako nową kawę">⧉ Kopiuj</button>
+        <button className="btn" onClick={() => setEdit(true)} title="Edytuj">✏️</button>
+        <button className="btn danger" onClick={del} title="Usuń">🗑</button>
       </div>}>
       {c.photo && <img className="detail-photo" src={c.photo} alt="" />}
       <dl className="props">
         {rows.filter(([, v]) => v).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
       </dl>
+      <h3 className="section">📓 Journal</h3>
+      <JournalHistory coffeeId={id} onOpen={setOpenDrink} />
       <h3 className="section">Paczki ({bags.length}) · wypita {drinks}×</h3>
       <div className="list">
         {bags.map((b) => (

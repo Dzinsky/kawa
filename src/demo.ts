@@ -110,7 +110,17 @@ export async function seedDemo() {
         if (!avail.length) continue
         const b = pick(avail)
         const src = b.portionsLeft > 0 ? 'porcja' : 'paczka'
-        await saveDrink({ date: iso, place: 'dom', bagId: b.id, coffeeId: b.coffeeId, source: src, grams: 12, methodId: rnd() < 0.8 ? m('AeroPress') : m('V60') })
+        const coffeeNotes = COFFEES[cIds.indexOf(b.coffeeId)]?.packageNotes.split(', ') ?? []
+        const journal = rnd() < 0.35 ? {
+          dose: 12, water: pick([180, 200, 210, 220]), temp: pick([86, 88, 90, 92, 94]), grinder: 'Comandante C40',
+          grind: String(pick([18, 20, 22, 24])), time: pick(['1:45', '2:00', '2:15', '2:30']), waterType: pick(['filtrowana', 'Kryniczanka']),
+          technique: pick(['inverted, bloom 30 s, wycisk 30 s', 'standard, 2 mieszania, wycisk 20 s', 'inverted, bez bloomu, długi wycisk']),
+          rating: 5 + Math.floor(rnd() * 5), acidity: 1 + Math.floor(rnd() * 5), sweetness: 2 + Math.floor(rnd() * 4), body: 1 + Math.floor(rnd() * 5),
+          bitterness: 1 + Math.floor(rnd() * 3), finish: 2 + Math.floor(rnd() * 4),
+          notes: coffeeNotes.filter(() => rnd() < 0.6),
+          nextTime: rnd() < 0.4 ? pick(['drobniej o 2 kliki', 'niższa temperatura', 'dłuższy czas parzenia', 'więcej wody, 1:17']) : undefined,
+        } : undefined
+        await saveDrink({ date: iso, place: 'dom', bagId: b.id, coffeeId: b.coffeeId, source: src, grams: 12, methodId: rnd() < 0.8 ? m('AeroPress') : m('V60'), journal })
       } else if (e.place === 'kawiarnia') {
         const ci = Math.floor(rnd() * (rnd() < 0.7 ? 2 : CAFES.length))
         const cafeRoasters = CAFES[ci].r
@@ -129,6 +139,13 @@ export async function seedDemo() {
         else await saveDrink({ date: iso, place: 'inne', noname: true, note: 'stacja paliw' })
       }
     }
+  }
+
+  // Najlepszy przepis: najwyżej oceniona próba każdej kawy
+  for (const cid of cIds) {
+    const js = (await db.drinks.where('coffeeId').equals(cid).toArray()).filter((d) => d.journal?.rating)
+    const top = js.sort((x, y) => (y.journal!.rating ?? 0) - (x.journal!.rating ?? 0))[0]
+    if (top) await db.drinks.update(top.id!, { journal: { ...top.journal, best: true } })
   }
 
   // Skończone paczki i poczęstunki

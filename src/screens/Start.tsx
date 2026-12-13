@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   db, type Drink, type Place, type Spot, type Coffee, type Roaster, PLACES, saveDrink, nowIso, getSettings, bagActive, fmtNo,
-  deleteDrink, type Cafe, COUNTRIES, PROCESSES, VARIETIES,
+  deleteDrink, type Cafe, COUNTRIES, PROCESSES, VARIETIES, hasJournal,
 } from '../db'
 import { Sheet, Field, Chips, DateTime, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge, norm } from '../ui'
 import { CoffeePicker, roasterIdByName } from '../forms'
+import { JournalSection, enforceSingleBest } from '../journal'
 
 /** Domyślna kawa zapisanego miejsca */
 export function spotCoffee(s?: Spot): Partial<Drink> {
@@ -123,7 +124,8 @@ export function DrinkList({ drinks, onEdit }: { drinks: Drink[]; onEdit: (d: Dri
         const method = methods.find((m) => m.id === d.methodId)
         const where = spot?.name ?? (cafe && `${cafe.name}${cafe.city ? ', ' + cafe.city : ''}`)
         const label = drinkCoffeeLabel(d, coffee, roasters)
-        const sub = [label ? where : undefined, method?.name, d.note].filter(Boolean).join(' · ')
+        const jr = hasJournal(d.journal) ? `📓${d.journal?.rating ? ' ' + d.journal.rating + '/10' : ''}${d.journal?.best ? ' ⭐' : ''}` : undefined
+        const sub = [label ? where : undefined, method?.name, jr, d.note].filter(Boolean).join(' · ')
         return (
           <button key={d.id} className="list-item drink" onClick={() => onEdit(d)}>
             <span className="d-time">{fmtTime(d.date)}</span>
@@ -155,6 +157,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const spotUses = useLiveQuery(async () => (await db.drinks.where('place').equals('inne').toArray()).map((x) => ({ id: x.spotId, date: x.date })), []) ?? []
   const [spotQ, setSpotQ] = useState('')
   const [moreMethods, setMoreMethods] = useState(false)
+  const [jOpen, setJOpen] = useState(hasJournal(initial.journal))
   const [newMethod, setNewMethod] = useState('')
   const placeDrinks = useLiveQuery(() => db.drinks.where('place').equals(initial.place).toArray(), [initial.place]) ?? []
   const roasters = useRoasterMap()
@@ -247,7 +250,9 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       if (rec.place === 'kawiarnia') delete rec.spotId
       else delete rec.cafeId
     }
-    await saveDrink(rec)
+    if (!hasJournal(rec.journal)) delete rec.journal
+    const savedId = await saveDrink(rec)
+    if (savedId && rec.journal?.best) await enforceSingleBest(savedId, rec.coffeeId)
     // Palarnia wypitej kawy trafia sama na listę palarni kawiarni
     let learned = ''
     if (rec.place === 'kawiarnia' && rec.cafeId) {
@@ -405,6 +410,17 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
             </div>
           )}
         </Field>
+      )}
+
+      <button type="button" className={'btn journal-toggle' + (jOpen ? ' open' : '')} onClick={() => {
+        if (!jOpen && !d.journal?.dose && d.place === 'dom' && bag) set('journal', { ...d.journal, dose: d.source === 'porcja' ? bag.portionG : d.grams })
+        setJOpen(!jOpen)
+      }}>
+        📓 Journal {hasJournal(d.journal) ? '· uzupełniony' : '(przepis i smak)'} <span className="grow" /> {jOpen ? '▲' : '▼'}
+      </button>
+      {jOpen && (
+        <JournalSection value={d.journal ?? {}} onChange={(j) => set('journal', j)} drinkId={d.id}
+          coffeeId={d.place === 'dom' ? bag?.coffeeId : mode === 'katalog' ? d.coffeeId : undefined} />
       )}
 
       <Field label="Kiedy">
