@@ -226,7 +226,17 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       else delete rec.cafeId
     }
     await saveDrink(rec)
-    toast(d.id ? 'Zapisano zmiany' : `${spot?.icon ?? place.icon} Kawa zapisana`)
+    // Palarnia wypitej kawy trafia sama na listę palarni kawiarni
+    let learned = ''
+    if (rec.place === 'kawiarnia' && rec.cafeId) {
+      const rid = rec.coffeeId ? (await db.coffees.get(rec.coffeeId))?.roasterId : rec.partial?.roasterId
+      const c = await db.cafes.get(rec.cafeId)
+      if (rid && c && !c.roasterIds.includes(rid)) {
+        await db.cafes.update(c.id!, { roasterIds: [...c.roasterIds, rid] })
+        learned = (await db.roasters.get(rid))?.name ?? ''
+      }
+    }
+    toast(learned ? `Kawa zapisana · ${learned} dopisana do palarni kawiarni` : d.id ? 'Zapisano zmiany' : `${spot?.icon ?? place.icon} Kawa zapisana`)
     onClose()
   }
 
