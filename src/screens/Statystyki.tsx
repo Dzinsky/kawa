@@ -10,7 +10,7 @@ const count = (items: string[]): Row[] => {
   return [...m.entries()].map(([label, n]) => ({ label, n })).sort((a, b) => b.n - a.n)
 }
 
-function Bars({ title, rows, total, limit = 8, note }: { title: string; rows: Row[]; total?: number; limit?: number; note?: string }) {
+function Bars({ title, rows, total, limit = 8, note, stacked }: { title: string; rows: Row[]; total?: number; limit?: number; note?: string; stacked?: boolean }) {
   const [all, setAll] = useState(false)
   if (!rows.length) return null
   const max = rows[0].n
@@ -20,7 +20,7 @@ function Bars({ title, rows, total, limit = 8, note }: { title: string; rows: Ro
       <h3>{title}</h3>
       {note && <p className="muted small">{note}</p>}
       {shown.map((r) => (
-        <div key={r.label} className="bar">
+        <div key={r.label} className={'bar' + (stacked ? ' stacked' : '')}>
           <span className="bar-label">{r.label}</span>
           <span className="bar-track"><span className="bar-fill" style={{ width: `${(r.n / max) * 100}%` }} /></span>
           <span className="bar-n">{r.n}{total ? <small> {Math.round((r.n / total) * 100)}%</small> : null}</span>
@@ -143,12 +143,12 @@ export function Statystyki() {
         <Bars title="Obróbka" rows={s.processes} />
         <Bars title="Odmiany" rows={s.varieties} note="Kawy z udziałem odmiany: mieszanka liczy się do każdej odmiany." />
         <Bars title="Palarnie" rows={s.roastersR} />
-        <Bars title="Najczęściej pite kawy" rows={s.coffeesR} />
+        <Bars title="Najczęściej pite kawy" rows={s.coffeesR} stacked />
         {s.topRated.length > 0 && (
           <div className="card">
             <h3>⭐ Najwyżej oceniane (journal)</h3>
             {s.topRated.map((r) => (
-              <div key={r.label} className="bar">
+              <div key={r.label} className="bar stacked">
                 <span className="bar-label">{r.label}</span>
                 <span className="bar-track"><span className="bar-fill" style={{ width: `${r.avg * 10}%` }} /></span>
                 <span className="bar-n">{r.avg.toFixed(1)}<small> ×{r.n}</small></span>
@@ -156,9 +156,9 @@ export function Statystyki() {
             ))}
           </div>
         )}
-        <Bars title="Kawiarnie" rows={s.cafeRows} />
+        <Bars title="Kawiarnie" rows={s.cafeRows} stacked />
         <Bars title="Miasta (kawiarnie)" rows={s.cities} />
-        <Bars title="Czym częstowałeś" rows={s.treatTop} />
+        <Bars title="Czym częstowałeś" rows={s.treatTop} stacked />
 
         <div className="card">
           <h3>Godziny</h3>

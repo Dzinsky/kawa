@@ -263,3 +263,5 @@ h1, h2, h3 { margin: 0; }
 .row-btns.center { justify-content: center; }
 .list-item.col-item { flex-direction: column; align-items: stretch; gap: 4px; }
 .stock-line { font-size: 12px; opacity: .75; padding-left: 52px; }
+.bar.stacked { grid-template-columns: 1fr auto; row-gap: 3px; margin-bottom: 4px; }
+.bar.stacked .bar-label { grid-column: 1 / -1; white-space: normal; overflow: visible; }
