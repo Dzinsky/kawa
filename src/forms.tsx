@@ -4,7 +4,7 @@ import {
   db, type Coffee, type Bag, type RoastProfile, COUNTRIES, VARIETIES, PROCESSES, nextCatalogNo, nowIso, fmtNo,
   getSettings, coffeeType,
 } from './db'
-import { Sheet, Field, Chips, MultiInput, SuggestInput, CoffeeLine, useRoasters, useRoasterMap, resizeImage, toast, norm } from './ui'
+import { Sheet, Field, Chips, MultiInput, SuggestInput, CoffeeLine, useRoasters, useRoasterMap, resizeImage, toast, norm, PhotoCropper } from './ui'
 
 const emptyCoffee = (): Coffee => ({
   name: '', countries: [], regions: [], details: '', varieties: [], isBlend: false, process: '', altitude: '',
@@ -48,21 +48,24 @@ export function CoffeeForm({ initial, title, onClose, onSaved }: {
     onClose()
   }
 
-  const onPhoto = async (f?: File) => { if (f) set('photo', await resizeImage(f)) }
+  const [cropSrc, setCropSrc] = useState<string | null>(null)
+  const onPhoto = async (f?: File) => { if (f) setCropSrc(await resizeImage(f, 1800)) }
 
   return (
     <Sheet title={title ?? (c.id ? 'Edytuj kawę' : 'Nowa kawa')} onClose={onClose}
       footer={<button className="btn primary wide" onClick={save}>Zapisz kawę</button>}>
-      <div className="photo-pick">
+      {cropSrc && <PhotoCropper src={cropSrc} onCancel={() => setCropSrc(null)} onDone={(u) => { set('photo', u); setCropSrc(null) }} />}
+      {!cropSrc && <div className="photo-pick">
         {c.photo ? <img src={c.photo} alt="" /> : <div className="ph big">📷</div>}
         <div className="col">
           <label className="btn small">
             {c.photo ? 'Zmień zdjęcie' : 'Dodaj zdjęcie opakowania'}
-            <input type="file" accept="image/*" hidden onChange={(e) => onPhoto(e.target.files?.[0])} />
+            <input type="file" accept="image/*" hidden onChange={(e) => { onPhoto(e.target.files?.[0]); e.target.value = '' }} />
           </label>
+          {c.photo && <button className="btn small ghost" onClick={() => setCropSrc(c.photo!)}>✂️ Kadruj / obróć</button>}
           {c.photo && <button className="btn small ghost" onClick={() => set('photo', undefined)}>Usuń zdjęcie</button>}
         </div>
-      </div>
+      </div>}
       <Field label="Palarnia">
         <SuggestInput value={roasterName} onChange={setRoasterName} suggestions={roasters.map((r) => r.name)} placeholder="np. Coffee Proficiency" />
       </Field>

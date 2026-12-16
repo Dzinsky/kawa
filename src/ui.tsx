@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Coffee, type Roaster, fmtNo } from './db'
 
@@ -200,3 +200,57 @@ export function toast(msg: string) {
 /** Do porównywania nazw: bez wielkości liter, polskich znaków i nadmiarowych spacji */
 export const norm = (s: string) =>
   s.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim()
+
+/** Kadrowanie zdjęcia: przesuwanie palcem, powiększenie, obrót; kwadrat albo całe zdjęcie */
+export function PhotoCropper({ src, onDone, onCancel }: { src: string; onDone: (dataUrl: string) => void; onCancel: () => void }) {
+  const F = 280
+  const [img, setImg] = useState<HTMLImageElement | null>(null)
+  const [rot, setRot] = useState(0)
+  const [zoom, setZoom] = useState(1)
+  const [off, setOff] = useState({ x: 0, y: 0 })
+  const [whole, setWhole] = useState(false)
+  const drag = useRef<{ x: number; y: number; ox: number; oy: number } | null>(null)
+  useEffect(() => { const i = new Image(); i.onload = () => setImg(i); i.src = src }, [src])
+  if (!img) return null
+  const sw = rot % 180 ? img.height : img.width, sh = rot % 180 ? img.width : img.height
+  const S = whole ? F / Math.max(sw, sh) : (F / Math.min(sw, sh)) * zoom
+  const mx = whole ? 0 : Math.max(0, (sw * S - F) / 2), my = whole ? 0 : Math.max(0, (sh * S - F) / 2)
+  const cl = (o: { x: number; y: number }) => ({ x: Math.max(-mx, Math.min(mx, o.x)), y: Math.max(-my, Math.min(my, o.y)) })
+  const o = cl(off)
+  const render = () => {
+    const out = 900
+    const k = out / F
+    const c = document.createElement('canvas')
+    if (whole) { c.width = Math.round(sw * S * k); c.height = Math.round(sh * S * k) } else { c.width = out; c.height = out }
+    const g = c.getContext('2d')!
+    g.translate(c.width / 2 + o.x * k, c.height / 2 + o.y * k)
+    g.rotate((rot * Math.PI) / 180)
+    g.scale(S * k, S * k)
+    g.drawImage(img, -img.width / 2, -img.height / 2)
+    onDone(c.toDataURL('image/jpeg', 0.85))
+  }
+  return (
+    <div className="cropper">
+      <div className={'crop-frame' + (whole ? ' whole' : '')} style={{ width: F, height: F }}
+        onPointerDown={(e) => { if (whole) return; (e.target as HTMLElement).setPointerCapture(e.pointerId); drag.current = { x: e.clientX, y: e.clientY, ox: o.x, oy: o.y } }}
+        onPointerMove={(e) => { const d = drag.current; if (d) setOff(cl({ x: d.ox + e.clientX - d.x, y: d.oy + e.clientY - d.y })) }}
+        onPointerUp={() => { drag.current = null }} onPointerCancel={() => { drag.current = null }}>
+        <img src={src} alt="" draggable={false} style={{
+          width: img.width, height: img.height, left: F / 2 - img.width / 2, top: F / 2 - img.height / 2,
+          transform: `translate(${o.x}px, ${o.y}px) rotate(${rot}deg) scale(${S})`,
+        }} />
+      </div>
+      <div className="row-btns wrap center">
+        <button type="button" className={'chip' + (!whole ? ' on' : '')} onClick={() => setWhole(false)}>Kwadrat</button>
+        <button type="button" className={'chip' + (whole ? ' on' : '')} onClick={() => setWhole(true)}>Całe zdjęcie</button>
+        <button type="button" className="chip" onClick={() => { setRot((rot + 90) % 360); setOff({ x: 0, y: 0 }) }}>↻ Obróć</button>
+      </div>
+      {!whole && <label className="zoom">🔍 <input type="range" min={1} max={4} step={0.01} value={zoom} onChange={(e) => setZoom(Number(e.target.value))} /></label>}
+      <p className="muted small center">{whole ? 'Zapisze się całe zdjęcie, tylko obrócone.' : 'Przesuń zdjęcie palcem, powiększ suwakiem.'}</p>
+      <div className="row-btns">
+        <button type="button" className="btn" onClick={onCancel}>Anuluj</button>
+        <button type="button" className="btn primary wide" onClick={render}>Gotowe</button>
+      </div>
+    </div>
+  )
+}

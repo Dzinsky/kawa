@@ -87,7 +87,7 @@ export function Ustawienia() {
         </div>
         <p className="muted small">Niedostępne po zalogowaniu do chmury, żeby nie wymieszać ich z prawdziwymi danymi.</p>
       </div>}
-      <p className="muted small center">Kawa · wersja 0.4</p>
+      <p className="muted small center">Kawa · wersja 0.5</p>
     </div>
   )
 }
