@@ -105,6 +105,12 @@ export interface Drink {
 }
 
 /** Coffee journal: przepis + profil smakowy */
+export interface BrewStep {
+  t: string // moment, np. 0:30
+  label: string // np. Bloom, Stir, Parzenie, Press
+  g?: number // woda w tym etapie (opcjonalnie)
+}
+
 export interface Journal {
   // przepis
   dose?: number // g kawy
@@ -115,6 +121,9 @@ export interface Journal {
   time?: string // np. 2:30
   waterType?: string
   technique?: string
+  brewer?: string // sprzęt, np. AeroPress Go
+  variant?: string // np. Standard / Inverted
+  steps?: BrewStep[] // etapy parzenia
   // profil smakowy
   rating?: number // 1–10
   acidity?: number // 1–5
@@ -140,7 +149,9 @@ export const FLAVOR_NOTES = [
 
 /** Czy journal ma jakąkolwiek treść */
 export const hasJournal = (j?: Journal) =>
-  !!j && Object.entries(j).some(([k, v]) => k !== 'best' && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0))
+  !!j && Object.entries(j).some(([k, v]) => k !== 'best' && k !== 'dose' && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0))
+
+export const stepsText = (j?: Journal) => (j?.steps ?? []).map((x) => `${x.t} ${x.label}${x.g ? ` ${x.g} g` : ''}`).join(' → ')
 
 export const ratioText = (j?: Journal) => (j?.dose && j?.water ? `1:${(j.water / j.dose).toFixed(1).replace('.0', '')}` : '')
 
@@ -148,7 +159,7 @@ export function recipeSummary(j?: Journal): string {
   if (!j) return ''
   return [
     j.dose && `${j.dose} g`, j.water && `${j.water} g wody`, ratioText(j) && `(${ratioText(j)})`, j.temp && `${j.temp}°C`,
-    j.time, [j.grinder, j.grind].filter(Boolean).join(' '),
+    j.time, [j.grinder, j.grind].filter(Boolean).join(' '), j.brewer, j.variant,
   ].filter(Boolean).join(' · ')
 }
 

@@ -243,3 +243,11 @@ h1, h2, h3 { margin: 0; }
 .warn-card { border-color: var(--warn); }
 .sync-dot { font-size: 15px; padding: 6px; }
 .cloud p { margin: 0; }
+
+/* Etapy parzenia */
+.steps { display: flex; flex-direction: column; gap: 6px; }
+.step-row { display: grid; grid-template-columns: 64px 1fr 64px 32px; gap: 6px; align-items: center; }
+.step-row input { min-width: 0; padding: 8px; }
+.step-head span { font-size: 11px; opacity: .6; padding-left: 4px; }
+.chip-input { width: 110px; padding: 6px 10px; border-radius: 999px; font-size: 14px; }
+.menu .primary-item { font-weight: 700; }

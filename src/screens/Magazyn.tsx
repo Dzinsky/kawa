@@ -3,6 +3,8 @@ import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Bag, bagActive, fmtNo, portionBag, finishPackage, treat, adjust, getSettings, nowIso, deleteStockEvent, type StockType } from '../db'
 import { Sheet, Field, Chips, DateTime, Stepper, CoffeeLine, useRoasterMap, toast, fmtDate, Empty } from '../ui'
 import { BagForm } from '../forms'
+import { DrinkForm } from './Start'
+import type { Drink } from '../db'
 
 type Action = 'portion' | 'treat' | 'finish' | 'adjust' | 'edit' | 'history'
 
@@ -16,6 +18,12 @@ export function Magazyn() {
   const [q, setQ] = useState('')
   const [act, setAct] = useState<{ bag: Bag; a: Action } | null>(null)
   const [menu, setMenu] = useState<Bag | null>(null)
+  const [brew, setBrew] = useState<Drink | null>(null)
+  const startBrew = async (b: Bag) => {
+    const s = await getSettings()
+    setBrew({ date: nowIso(), place: 'dom', bagId: b.id, methodId: s.defaultMethodId, grams: s.doseG })
+    setMenu(null)
+  }
 
   const active = bags.filter(bagActive)
   const list = (showAll ? bags : active).filter((b) => {
@@ -71,6 +79,7 @@ export function Magazyn() {
       {menu && (
         <Sheet title={`${fmtNo(menu.catalogNo)} · ${cm.get(menu.coffeeId)?.name ?? ''}`} onClose={() => setMenu(null)}>
           <div className="menu">
+            <button className="primary-item" onClick={() => startBrew(menu)} disabled={!bagActive(menu)}>☕ Zaparz</button>
             <button onClick={() => { setAct({ bag: menu, a: 'portion' }); setMenu(null) }} disabled={menu.packageFinished}>🧊 Poporcjuj</button>
             <button onClick={() => { setAct({ bag: menu, a: 'treat' }); setMenu(null) }} disabled={!bagActive(menu)}>🎁 Poczęstowałem</button>
             <button onClick={() => { setAct({ bag: menu, a: 'finish' }); setMenu(null) }} disabled={menu.packageFinished}>✅ Paczka skończona</button>
@@ -81,6 +90,7 @@ export function Magazyn() {
         </Sheet>
       )}
 
+      {brew && <DrinkForm initial={brew} onClose={() => setBrew(null)} />}
       {adding && <BagForm onClose={() => setAdding(false)} />}
       {act?.a === 'edit' && <BagForm initial={act.bag} onClose={() => setAct(null)} />}
       {act?.a === 'portion' && <PortionForm bag={act.bag} onClose={() => setAct(null)} />}

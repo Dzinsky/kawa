@@ -52,7 +52,7 @@ export function Ustawienia() {
       <div className="card">
         <h3>Wartości domyślne</h3>
         <Field label="Wielkość porcji (g)"><Stepper value={s.portionG} onChange={(v) => upd({ portionG: v })} step={0.5} min={1} /></Field>
-        <Field label="Dawka przy kawie z paczki (g)"><Stepper value={s.doseG} onChange={(v) => upd({ doseG: v })} step={0.5} min={1} /></Field>
+        <Field label="Domyślna ilość kawy przy parzeniu (g)"><Stepper value={s.doseG} onChange={(v) => upd({ doseG: v })} step={0.5} min={1} /></Field>
         <Field label="Domyślna metoda w domu">
           <select value={s.defaultMethodId ?? ''} onChange={(e) => upd({ defaultMethodId: e.target.value ? Number(e.target.value) : undefined })}>
             <option value="">—</option>
@@ -85,7 +85,7 @@ export function Ustawienia() {
         </div>
         <p className="muted small">Niedostępne po zalogowaniu do chmury, żeby nie wymieszać ich z prawdziwymi danymi.</p>
       </div>}
-      <p className="muted small center">Kawa · wersja 0.3</p>
+      <p className="muted small center">Kawa · wersja 0.4</p>
     </div>
   )
 }

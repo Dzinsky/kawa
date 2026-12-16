@@ -1,9 +1,64 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Journal, type Drink, FLAVOR_NOTES, ratioText, recipeSummary, hasJournal } from './db'
+import { db, type Journal, type Drink, type BrewStep, FLAVOR_NOTES, ratioText, recipeSummary, hasJournal, stepsText } from './db'
+import { norm } from './ui'
 import { Field, MultiInput, SuggestInput, fmtDate, Empty } from './ui'
 
-const RECIPE_KEYS = ['dose', 'water', 'temp', 'grinder', 'grind', 'time', 'waterType', 'technique'] as const
+const RECIPE_KEYS = ['dose', 'water', 'temp', 'grinder', 'grind', 'time', 'waterType', 'technique', 'brewer', 'variant', 'steps'] as const
+
+const isAero = (m?: string) => !!m && norm(m).includes('aeropress')
+const isPour = (m?: string) => !!m && /v60|chemex|kalita|origami|przelew|drip|melitta/.test(norm(m))
+const DEFAULT_BREWERS = (m?: string) => (isAero(m) ? ['AeroPress Original', 'AeroPress Go'] : [])
+const DEFAULT_STEPS = (m?: string) =>
+  isAero(m) ? ['Bloom', 'Zalanie', 'Stir', 'Parzenie', 'Flip', 'Press']
+    : isPour(m) ? ['Bloom', 'Zalanie', 'Swirl', 'Stir', 'Drawdown']
+      : ['Bloom', 'Zalanie', 'Stir', 'Parzenie']
+
+/** "130" → "1:30", "45" → "0:45", "1:3" → "1:03" */
+export function fmtClock(v: string): string {
+  const t = v.trim()
+  if (!t) return ''
+  if (t.includes(':')) {
+    const [m, sec = '0'] = t.split(':')
+    return `${Number(m) || 0}:${String(Math.min(59, Number(sec) || 0)).padStart(2, '0')}`
+  }
+  const d = t.replace(/\D/g, '')
+  if (!d) return ''
+  if (d.length <= 2) return `0:${d.padStart(2, '0')}`
+  return `${Number(d.slice(0, -2))}:${d.slice(-2)}`
+}
+const secs = (t: string) => { const [m, s] = fmtClock(t).split(':'); return (Number(m) || 0) * 60 + (Number(s) || 0) }
+const clock = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`
+
+function StepsEditor({ steps, onChange, labels, water }: { steps: BrewStep[]; onChange: (s?: BrewStep[]) => void; labels: string[]; water?: number }) {
+  const upd = (i: number, p: Partial<BrewStep>) => onChange(steps.map((x, k) => (k === i ? { ...x, ...p } : x)))
+  const add = (label: string) => {
+    const last = steps.at(-1)
+    onChange([...steps, { t: last ? clock(secs(last.t) + 30) : '0:00', label }])
+  }
+  const poured = steps.reduce((n, x) => n + (x.g ?? 0), 0)
+  return (
+    <div className="steps">
+      {steps.length > 0 && <div className="step-row step-head"><span>czas</span><span>etap</span><span>woda (g)</span><span /></div>}
+      {steps.map((x, i) => (
+        <div key={i} className="step-row">
+          <input className="step-t" inputMode="numeric" value={x.t} onChange={(e) => upd(i, { t: e.target.value })}
+            onBlur={(e) => upd(i, { t: fmtClock(e.target.value) })} aria-label="Czas" />
+          <input className="step-l" value={x.label} onChange={(e) => upd(i, { label: e.target.value })} aria-label="Etap" />
+          <input className="step-g" inputMode="decimal" placeholder="—" value={x.g ?? ''}
+            onChange={(e) => upd(i, { g: e.target.value.trim() ? Number(e.target.value.replace(',', '.')) : undefined })} aria-label="Woda (g)" />
+          <button type="button" className="icon-btn" onClick={() => { const n = steps.filter((_, k) => k !== i); onChange(n.length ? n : undefined) }}>✕</button>
+        </div>
+      ))}
+      <div className="chips">
+        {labels.map((l) => <button key={l} type="button" className="chip small" onClick={() => add(l)}>+ {l}</button>)}
+        <button type="button" className="chip small add" onClick={() => add('')}>+ inny</button>
+      </div>
+      {poured > 0 && <span className="field-hint">Razem wlane: <b>{poured} g</b>{water && water !== poured ? ` (w przepisie: ${water} g)` : ''}</span>}
+      <span className="field-hint">Czas wpisz cyframi, np. 130 → 1:30. Przy etapie wpisz, ile wody wlewasz (np. Bloom 40, Zalanie 160).</span>
+    </div>
+  )
+}
 
 /** Skala 1..max jako przyciski; ponowne kliknięcie czyści */
 export function Scale({ value, onChange, max = 5 }: { value?: number; onChange: (v?: number) => void; max?: number }) {
@@ -27,13 +82,19 @@ export function useCoffeeJournal(coffeeId?: number) {
   }, [coffeeId]) ?? []
 }
 
-export function JournalSection({ value, onChange, coffeeId, drinkId }: {
-  value: Journal; onChange: (j: Journal) => void; coffeeId?: number; drinkId?: number
+export function JournalSection({ value, onChange, coffeeId, drinkId, methodId, methodName }: {
+  value: Journal; onChange: (j: Journal) => void; coffeeId?: number; drinkId?: number; methodId?: number; methodName?: string
 }) {
   const j = value
   const set = <K extends keyof Journal>(k: K, v: Journal[K]) => onChange({ ...j, [k]: v })
   const history = useCoffeeJournal(coffeeId).filter((d) => d.id !== drinkId)
-  const allJournal = useLiveQuery(async () => (await db.drinks.toArray()).map((d) => d.journal).filter(Boolean) as Journal[], []) ?? []
+  const allDrinks = useLiveQuery(() => db.drinks.toArray(), []) ?? []
+  const allJournal = useMemo(() => allDrinks.map((d) => d.journal).filter(Boolean) as Journal[], [allDrinks])
+  const sameMethod = useMemo(() => allDrinks.filter((d) => methodId && d.methodId === methodId).map((d) => d.journal).filter(Boolean) as Journal[], [allDrinks, methodId])
+  const brewers = useMemo(() => [...new Set([...DEFAULT_BREWERS(methodName), ...sameMethod.map((x) => x.brewer).filter(Boolean) as string[], ...(j.brewer ? [j.brewer] : [])])], [sameMethod, methodName, j.brewer])
+  const stepLabels = useMemo(() => [...new Set([...DEFAULT_STEPS(methodName), ...sameMethod.flatMap((x) => (x.steps ?? []).map((s) => s.label)).filter(Boolean)])], [sameMethod, methodName])
+  const [newBrewer, setNewBrewer] = useState('')
+  const lastStep = j.steps?.filter((x) => x.t).at(-1)
   const grinders = useMemo(() => [...new Set(allJournal.map((x) => x.grinder).filter(Boolean))] as string[], [allJournal])
   const waters = useMemo(() => [...new Set(allJournal.map((x) => x.waterType).filter(Boolean))] as string[], [allJournal])
   const notes = useMemo(() => [...new Set([...FLAVOR_NOTES, ...allJournal.flatMap((x) => x.notes ?? [])])], [allJournal])
@@ -59,23 +120,44 @@ export function JournalSection({ value, onChange, coffeeId, drinkId }: {
       {last?.journal?.nextTime && <div className="next-hint">💡 Ostatnio zanotowałeś: <i>{last.journal.nextTime}</i></div>}
 
       <div className="box-title">Przepis</div>
+      <Field label="Sprzęt">
+        <div className="chips">
+          {brewers.map((b) => <button key={b} type="button" className={'chip' + (j.brewer === b ? ' on' : '')} onClick={() => set('brewer', j.brewer === b ? undefined : b)}>{b}</button>)}
+          <input className="chip-input" placeholder="+ inny" value={newBrewer} onChange={(e) => setNewBrewer(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter' && newBrewer.trim()) { set('brewer', newBrewer.trim()); setNewBrewer('') } }}
+            onBlur={() => { if (newBrewer.trim()) { set('brewer', newBrewer.trim()); setNewBrewer('') } }} />
+        </div>
+      </Field>
+      {isAero(methodName) && (
+        <Field label="Metoda AeroPress">
+          <div className="chips">
+            {[['Standard', 'Standard (zwykła)'], ['Inverted', 'Inverted (odwrócona)']].map(([v, l]) => (
+              <button key={v} type="button" className={'chip' + (j.variant === v ? ' on' : '')} onClick={() => set('variant', j.variant === v ? undefined : v)}>{l}</button>
+            ))}
+          </div>
+        </Field>
+      )}
       <div className="row3">
         <Field label="Kawa (g)"><input inputMode="decimal" value={j.dose ?? ''} onChange={(e) => set('dose', num(e.target.value))} /></Field>
-        <Field label="Woda (g)"><input inputMode="decimal" value={j.water ?? ''} onChange={(e) => set('water', num(e.target.value))} /></Field>
-        <Field label="Proporcja"><div className="ratio">{ratioText(j) || '—'}</div></Field>
+        <Field label="Woda (g)"><input inputMode="decimal" placeholder={String((j.steps ?? []).reduce((n, x) => n + (x.g ?? 0), 0) || '')} value={j.water ?? ''} onChange={(e) => set('water', num(e.target.value))} /></Field>
+        <Field label="Proporcja"><div className="ratio">{ratioText({ ...j, water: j.water ?? ((j.steps ?? []).reduce((n, x) => n + (x.g ?? 0), 0) || undefined) }) || '—'}</div></Field>
       </div>
       <div className="row3">
         <Field label="Temp. (°C)"><input inputMode="decimal" value={j.temp ?? ''} onChange={(e) => set('temp', num(e.target.value))} /></Field>
-        <Field label="Czas"><input value={j.time ?? ''} onChange={(e) => set('time', e.target.value || undefined)} placeholder="2:30" /></Field>
+        <Field label="Czas"><input inputMode="numeric" value={j.time ?? ''} onChange={(e) => set('time', e.target.value || undefined)}
+          onBlur={(e) => set('time', fmtClock(e.target.value) || undefined)} placeholder={lastStep?.t || '2:30'} /></Field>
         <Field label="Nastawa"><input value={j.grind ?? ''} onChange={(e) => set('grind', e.target.value || undefined)} placeholder="np. 22" /></Field>
       </div>
       <div className="row2">
         <Field label="Młynek"><SuggestInput value={j.grinder ?? ''} onChange={(v) => set('grinder', v || undefined)} suggestions={grinders} placeholder="np. Comandante" /></Field>
         <Field label="Woda"><SuggestInput value={j.waterType ?? ''} onChange={(v) => set('waterType', v || undefined)} suggestions={waters} placeholder="np. filtrowana" /></Field>
       </div>
-      <Field label="Technika">
+      <Field label="Etapy">
+        <StepsEditor steps={j.steps ?? []} onChange={(v) => set('steps', v)} labels={stepLabels} water={j.water} />
+      </Field>
+      <Field label="Uwagi do techniki (opcjonalnie)">
         <textarea rows={2} value={j.technique ?? ''} onChange={(e) => set('technique', e.target.value || undefined)}
-          placeholder="np. inverted, bloom 40 g / 30 s, 2 mieszania, wycisk 30 s" />
+          placeholder="np. filtr przepłukany, wycisk powoli" />
       </Field>
 
       <div className="box-title">Smak</div>
@@ -135,6 +217,7 @@ export function JournalHistory({ coffeeId, onOpen }: { coffeeId: number; onOpen?
               <button type="button" className="icon-btn" title="Najlepszy przepis" onClick={() => toggleBest(d)}>{j.best ? '⭐' : '☆'}</button>
             </div>
             {recipeSummary(j) && <div className="small">{recipeSummary(j)}</div>}
+            {!!j.steps?.length && <div className="small muted">⏱ {stepsText(j)}</div>}
             {j.technique && <div className="small muted">{j.technique}</div>}
             {!!j.notes?.length && <div className="small">🍓 {j.notes.join(', ')}</div>}
             {j.comment && <div className="small">{j.comment}</div>}

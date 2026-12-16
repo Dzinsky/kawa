@@ -4,7 +4,7 @@ import {
   db, type Drink, type Place, type Spot, type Coffee, type Roaster, PLACES, saveDrink, nowIso, getSettings, bagActive, fmtNo,
   deleteDrink, type Cafe, COUNTRIES, PROCESSES, VARIETIES, hasJournal,
 } from '../db'
-import { Sheet, Field, Chips, DateTime, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge, norm } from '../ui'
+import { Sheet, Field, Chips, DateTime, Stepper, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge, norm } from '../ui'
 import { CoffeePicker, roasterIdByName } from '../forms'
 import { JournalSection, enforceSingleBest } from '../journal'
 
@@ -177,11 +177,15 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const cafe = cafes.find((c) => c.id === d.cafeId)
   const spot = spots.find((s) => s.id === d.spotId)
 
+  const [doseG, setDoseG] = useState(12)
+  useEffect(() => { getSettings().then((s) => setDoseG(s.doseG)) }, [])
+  // gramy wpisu = dawka w journalu (jedna wartość)
+  const withGrams = (p: Drink, g?: number): Drink => ({ ...p, grams: g, journal: p.journal?.dose !== undefined ? { ...p.journal, dose: g } : p.journal })
+  const pickSource = (src: 'porcja' | 'paczka') => setD((p) => withGrams({ ...p, source: src }, src === 'porcja' ? bag?.portionG : doseG))
   useEffect(() => {
     if (!bag || d.id) return
-    if (bag.portionsLeft > 0 && d.source !== 'paczka') set('source', 'porcja')
-    else if (bag.portionsLeft === 0) set('source', 'paczka')
-  }, [bag?.id]) // eslint-disable-line
+    pickSource(bag.portionsLeft > 0 && d.source !== 'paczka' ? 'porcja' : 'paczka')
+  }, [bag?.id, doseG]) // eslint-disable-line
 
   const cafeList = useMemo(() => {
     const q = norm(cafeQ)
@@ -239,7 +243,10 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     const rec: Drink = { ...d }
     if (rec.place === 'dom') {
       rec.coffeeId = bag?.coffeeId
-      if (rec.source === 'porcja') rec.grams = bag?.portionG
+      if (!rec.grams && rec.source === 'porcja') rec.grams = bag?.portionG
+      if (rec.journal?.steps?.length && !rec.journal.time) rec.journal = { ...rec.journal, time: rec.journal.steps.at(-1)!.t }
+      const poured = (rec.journal?.steps ?? []).reduce((n, x) => n + (x.g ?? 0), 0)
+      if (rec.journal && poured && !rec.journal.water) rec.journal = { ...rec.journal, water: poured }
       delete rec.noname; delete rec.partial; delete rec.spotId; delete rec.cafeId
     } else {
       delete rec.bagId; delete rec.source; delete rec.grams
@@ -311,16 +318,16 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
         {bag && (
           <Field label="Skąd?">
             <Chips value={d.source}
-              onChange={(v) => set('source', v)}
+              onChange={(v) => pickSource(v)}
               options={[
                 ...(bag.portionsLeft > 0 || d.source === 'porcja' ? [{ value: 'porcja' as const, label: `🧊 Porcja (${bag.portionG} g)` }] : []),
                 ...(!bag.packageFinished || d.source === 'paczka' ? [{ value: 'paczka' as const, label: '📦 Z paczki' }] : []),
               ]} />
           </Field>
         )}
-        {bag && d.source === 'paczka' && (
-          <Field label="Ile gramów?">
-            <input type="number" inputMode="decimal" value={d.grams ?? ''} onChange={(e) => set('grams', Number(e.target.value))} />
+        {bag && (
+          <Field label="Ile kawy (g)" hint={d.source === 'porcja' ? 'Z magazynu odejmie się 1 porcja; gramy liczą się do statystyk' : undefined}>
+            <Stepper value={d.grams ?? 0} onChange={(v) => setD((p) => withGrams(p, v || undefined))} step={0.5} min={0} />
           </Field>
         )}
       </>}
@@ -413,13 +420,14 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       )}
 
       <button type="button" className={'btn journal-toggle' + (jOpen ? ' open' : '')} onClick={() => {
-        if (!jOpen && !d.journal?.dose && d.place === 'dom' && bag) set('journal', { ...d.journal, dose: d.source === 'porcja' ? bag.portionG : d.grams })
+        if (!jOpen && !d.journal?.dose && d.place === 'dom' && bag) set('journal', { ...d.journal, dose: d.grams })
         setJOpen(!jOpen)
       }}>
         📓 Journal {hasJournal(d.journal) ? '· uzupełniony' : '(przepis i smak)'} <span className="grow" /> {jOpen ? '▲' : '▼'}
       </button>
       {jOpen && (
-        <JournalSection value={d.journal ?? {}} onChange={(j) => set('journal', j)} drinkId={d.id}
+        <JournalSection value={d.journal ?? {}} drinkId={d.id} methodId={d.methodId} methodName={methods.find((m) => m.id === d.methodId)?.name}
+          onChange={(j) => setD((p) => ({ ...p, journal: j, grams: p.place === 'dom' && j.dose ? j.dose : p.grams }))}
           coffeeId={d.place === 'dom' ? bag?.coffeeId : mode === 'katalog' ? d.coffeeId : undefined} />
       )}
 
@@ -429,7 +437,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       <Field label="Notatka (opcjonalnie)">
         <input value={d.note ?? ''} onChange={(e) => set('note', e.target.value || undefined)} />
       </Field>
-      {bag && d.place === 'dom' && <p className="muted small">Odejmie z magazynu {fmtNo(bag.catalogNo)}: {d.source === 'porcja' ? '1 porcję' : `${d.grams ?? 0} g`}.</p>}
+      {bag && d.place === 'dom' && <p className="muted small">Odejmie z magazynu {fmtNo(bag.catalogNo)}: {d.source === 'porcja' ? `1 porcję (${bag.portionG} g)` : `${d.grams ?? 0} g`}.</p>}
     </Sheet>
   )
 }
