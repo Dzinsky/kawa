@@ -27,27 +27,56 @@ export function Katalog() {
 
 function Kawy({ roasterFilter }: { roasterFilter?: number }) {
   const coffees = useLiveQuery(() => db.coffees.toArray(), []) ?? []
+  const bags = useLiveQuery(() => db.bags.toArray(), []) ?? []
   const roasters = useRoasterMap()
   const [q, setQ] = useState('')
+  const [owned, setOwned] = useState(roasterFilter == null)
+  const stock = useMemo(() => {
+    const m = new Map<number, { portions: number; grams: number; nos: number[] }>()
+    for (const b of bags.filter(bagActive)) {
+      const x = m.get(b.coffeeId) ?? { portions: 0, grams: 0, nos: [] }
+      x.portions += b.portionsLeft; if (!b.packageFinished) x.grams += b.remainingG; x.nos.push(b.catalogNo)
+      m.set(b.coffeeId, x)
+    }
+    return m
+  }, [bags])
   const [open, setOpen] = useState<Coffee | null>(null)
   const [form, setForm] = useState<{ initial?: Partial<Coffee>; title?: string } | null>(null)
   const list = useMemo(() => {
     const s = q.trim().toLowerCase()
     return coffees
       .filter((c) => roasterFilter == null || c.roasterId === roasterFilter)
+      .filter((c) => !owned || stock.has(c.id!))
       .filter((c) => !s || s.split(/\s+/).every((w) =>
         [c.name, roasters.get(c.roasterId!)?.name, ...c.countries, ...c.regions, c.process, ...c.varieties, c.packageNotes].join(' ').toLowerCase().includes(w)))
       .sort((a, b) => (roasters.get(a.roasterId!)?.name ?? '').localeCompare(roasters.get(b.roasterId!)?.name ?? '') || a.name.localeCompare(b.name))
-  }, [coffees, q, roasters, roasterFilter])
+  }, [coffees, q, roasters, roasterFilter, owned, stock])
 
+  const ownedCount = coffees.filter((c) => stock.has(c.id!)).length
   return <>
+    {roasterFilter == null && (
+      <div className="seg">
+        <button className={owned ? 'on' : ''} onClick={() => setOwned(true)}>Posiadane ({ownedCount})</button>
+        <button className={!owned ? 'on' : ''} onClick={() => setOwned(false)}>Wszystkie ({coffees.length})</button>
+      </div>
+    )}
     <div className="toolbar">
       <input className="search" placeholder="Szukaj kawy…" value={q} onChange={(e) => setQ(e.target.value)} />
       <button className="btn primary" onClick={() => setForm({ initial: roasterFilter ? { roasterId: roasterFilter } : undefined })}>+ Kawa</button>
     </div>
     <div className="list">
-      {list.map((c) => <button key={c.id} className="list-item" onClick={() => setOpen(c)}><CoffeeLine c={c} roasters={roasters} /></button>)}
-      {list.length === 0 && <Empty>{coffees.length ? 'Nic nie pasuje.' : 'Katalog jest pusty. Kawy dodasz tu albo przy nowej paczce lub wizycie w kawiarni.'}</Empty>}
+      {list.map((c) => {
+        const st = stock.get(c.id!)
+        return (
+          <button key={c.id} className="list-item col-item" onClick={() => setOpen(c)}>
+            <CoffeeLine c={c} roasters={roasters} />
+            {st && <span className="stock-line">{st.nos.sort((a, b) => a - b).map(fmtNo).join(' ')}{st.portions > 0 && ` · 🧊 ${st.portions}`}{st.grams > 0 && ` · 📦 ${Math.round(st.grams)} g`}</span>}
+          </button>
+        )
+      })}
+      {list.length === 0 && <Empty>{q.trim() ? 'Nic nie pasuje.'
+        : owned ? (coffees.length ? 'Nie masz teraz żadnej kawy w magazynie. Paczkę dodasz w zakładce Magazyn albo w szczegółach kawy (📦 Nowa paczka).' : 'Katalog jest pusty.')
+          : 'Katalog jest pusty. Kawy dodasz tu albo przy nowej paczce lub wizycie w kawiarni.'}</Empty>}
     </div>
     {open && <CoffeeDetail id={open.id!} onClose={() => setOpen(null)}
       onCopy={(c) => { setOpen(null); setForm({ initial: { ...c, id: undefined, createdAt: new Date().toISOString() }, title: 'Nowa kawa (kopia)' }) }} />}
