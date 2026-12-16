@@ -239,3 +239,7 @@ h1, h2, h3 { margin: 0; }
 .jentry.best { border-color: var(--accent); }
 .jhead { display: flex; align-items: center; gap: 8px; }
 .score { font-weight: 800; color: var(--accent); }
+.err { color: var(--danger); }
+.warn-card { border-color: var(--warn); }
+.sync-dot { font-size: 15px; padding: 6px; }
+.cloud p { margin: 0; }

@@ -4,6 +4,8 @@ import { db, getSettings, saveSettings, type Settings, exportAll, importAll } fr
 import { Field, Stepper, toast } from '../ui'
 import { seedDemo } from '../demo'
 import { MiejscaSettings } from './Miejsca'
+import { CloudCard } from './Chmura'
+import { useSync, wipeRemote } from '../sync'
 
 export function Ustawienia() {
   const [s, setS] = useState<Settings | null>(null)
@@ -29,14 +31,20 @@ export function Ustawienia() {
       getSettings().then(setS)
     } catch (e) { alert('Błąd importu: ' + (e as Error).message) }
   }
+  const sync = useSync()
+  const signedIn = sync.status !== 'off'
   const wipe = async () => {
-    if (!confirm('Usunąć WSZYSTKIE dane? Tego nie da się cofnąć.')) return
+    if (!confirm(signedIn
+      ? 'Usunąć WSZYSTKIE dane z tego urządzenia I Z CHMURY (ze wszystkich urządzeń)? Tego nie da się cofnąć.'
+      : 'Usunąć WSZYSTKIE dane z tego urządzenia? Tego nie da się cofnąć.')) return
+    try { await wipeRemote() } catch (e) { alert('Nie udało się usunąć danych w chmurze: ' + (e as Error).message); return }
     await db.delete(); location.reload()
   }
 
   if (!s) return null
   return (
     <div className="screen">
+      <CloudCard />
       <div className="card">
         <h3>Wartości domyślne</h3>
         <Field label="Wielkość porcji (g)"><Stepper value={s.portionG} onChange={(v) => upd({ portionG: v })} step={0.5} min={1} /></Field>
@@ -51,25 +59,28 @@ export function Ustawienia() {
       <MiejscaSettings />
       <div className="card">
         <h3>Kopia zapasowa</h3>
-        <p className="muted small">Na razie dane są zapisane tylko w tej przeglądarce. Rób eksport co jakiś czas. W etapie 2 dojdzie chmura i automatyczny backup.</p>
+        <p className="muted small">{signedIn
+          ? 'Dane są w chmurze. Eksport to dodatkowa kopia w pliku, np. przed większymi zmianami.'
+          : 'Bez logowania dane są zapisane tylko na tym urządzeniu. Rób eksport co jakiś czas albo zaloguj się do chmury.'}</p>
         <div className="row-btns wrap">
           <button className="btn" onClick={doExport}>⬇️ Eksportuj (JSON)</button>
           <label className="btn">⬆️ Importuj<input type="file" accept="application/json" hidden onChange={(e) => doImport(e.target.files?.[0])} /></label>
         </div>
       </div>
-      <div className="card">
+      {!signedIn && <div className="card">
         <h3>🧪 Dane testowe</h3>
         <p className="muted small">Wczytuje przykładowe palarnie, kawy, paczki, kawiarnie i ok. 2 miesiące wypitych kaw, żeby przetestować aplikację. Zastępuje obecne dane. Przed 1 stycznia usuń je przyciskiem poniżej.</p>
         <button className="btn" disabled={busy} onClick={async () => {
           if (!confirm('Wczytać dane testowe? Obecne dane zostaną zastąpione.')) return
           setBusy(true); await seedDemo(); location.reload()
         }}>{busy ? 'Wczytuję…' : 'Wczytaj dane testowe'}</button>
-      </div>
+        <p className="muted small">Niedostępne po zalogowaniu do chmury, żeby nie wymieszać ich z prawdziwymi danymi.</p>
+      </div>}
       <div className="card">
         <h3>Strefa niebezpieczna</h3>
         <button className="btn danger" onClick={wipe}>Usuń wszystkie dane</button>
       </div>
-      <p className="muted small center">Kawa · wersja 0.1 (etap 1)</p>
+      <p className="muted small center">Kawa · wersja 0.2</p>
     </div>
   )
 }

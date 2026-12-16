@@ -219,6 +219,18 @@ class KawaDB extends Dexie {
 
 export const db = new KawaDB()
 
+/**
+ * Unikalne id rekordów (czas w ms × 1000 + losowa końcówka), żeby telefon i laptop
+ * nie nadały tego samego numeru. Mieści się w bezpiecznym zakresie liczb JS.
+ */
+let lastId = 0
+export function genId() {
+  let id = Date.now() * 1000 + Math.floor(Math.random() * 1000)
+  if (id <= lastId) id = lastId + 1
+  lastId = id
+  return id
+}
+
 // ───────── Pomocnicze ─────────
 
 export const PLACES: { id: Place; label: string; icon: string }[] = [
@@ -391,7 +403,11 @@ export async function deleteStockEvent(id: number) {
 
 // ───────── Eksport / import ─────────
 
-const TABLES = ['roasters', 'coffees', 'bags', 'stock', 'cafes', 'methods', 'drinks', 'kv', 'spots'] as const
+export const TABLES = ['roasters', 'coffees', 'bags', 'stock', 'cafes', 'methods', 'drinks', 'kv', 'spots'] as const
+export type TableName = (typeof TABLES)[number]
+
+/** Wywoływane przed zastąpieniem danych (import), żeby synchronizacja usunęła stare rekordy w chmurze */
+export const beforeReplaceAll: { fn?: () => Promise<void> } = {}
 
 export async function exportAll() {
   const out: Record<string, unknown[]> = {}
@@ -400,6 +416,7 @@ export async function exportAll() {
 }
 
 export async function importAll(json: { data: Record<string, unknown[]> }) {
+  await beforeReplaceAll.fn?.()
   await db.transaction('rw', TABLES.map((t) => db.table(t)), async () => {
     for (const t of TABLES) {
       await db.table(t).clear()
