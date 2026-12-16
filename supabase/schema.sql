@@ -37,3 +37,6 @@ create policy "own records" on public.records
 
 revoke all on public.records from anon;
 grant select, insert, update, delete on public.records to authenticated;
+
+-- Dostęp dla klucza secret (service_role), np. do kopii zapasowej i dodawania kaw przez Claude.
+grant select, insert, update, delete on public.records to service_role;
