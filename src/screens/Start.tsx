@@ -178,7 +178,8 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const spot = spots.find((s) => s.id === d.spotId)
 
   const [doseG, setDoseG] = useState(12)
-  useEffect(() => { getSettings().then((s) => setDoseG(s.doseG)) }, [])
+  const [defaults, setDefaults] = useState<{ grinder?: string; waterType?: string }>({})
+  useEffect(() => { getSettings().then((s) => { setDoseG(s.doseG); setDefaults({ grinder: s.grinder, waterType: s.waterType }) }) }, [])
   // gramy wpisu = dawka w journalu (jedna wartość)
   const withGrams = (p: Drink, g?: number): Drink => ({ ...p, grams: g, journal: p.journal?.dose !== undefined ? { ...p.journal, dose: g } : p.journal })
   const pickSource = (src: 'porcja' | 'paczka') => setD((p) => withGrams({ ...p, source: src }, src === 'porcja' ? bag?.portionG : doseG))
@@ -257,7 +258,11 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       if (rec.place === 'kawiarnia') delete rec.spotId
       else delete rec.cafeId
     }
-    if (!hasJournal(rec.journal)) delete rec.journal
+    // sam otwarty journal z domyślnym młynkiem/wodą to jeszcze nie wpis
+    const onlyDefaults = rec.journal && !hasJournal({ ...rec.journal,
+      grinder: rec.journal.grinder === defaults.grinder ? undefined : rec.journal.grinder,
+      waterType: rec.journal.waterType === defaults.waterType ? undefined : rec.journal.waterType })
+    if (!hasJournal(rec.journal) || onlyDefaults) delete rec.journal
     const savedId = await saveDrink(rec)
     if (savedId && rec.journal?.best) await enforceSingleBest(savedId, rec.coffeeId)
     // Palarnia wypitej kawy trafia sama na listę palarni kawiarni
@@ -420,7 +425,10 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       )}
 
       <button type="button" className={'btn journal-toggle' + (jOpen ? ' open' : '')} onClick={() => {
-        if (!jOpen && !d.journal?.dose && d.place === 'dom' && bag) set('journal', { ...d.journal, dose: d.grams })
+        if (!jOpen && !hasJournal(d.journal)) set('journal', {
+          ...(d.place === 'dom' ? { grinder: defaults.grinder || undefined, waterType: defaults.waterType || undefined } : {}),
+          ...d.journal, ...(d.place === 'dom' && bag && !d.journal?.dose ? { dose: d.grams } : {}),
+        })
         setJOpen(!jOpen)
       }}>
         📓 Journal {hasJournal(d.journal) ? '· uzupełniony' : '(przepis i smak)'} <span className="grow" /> {jOpen ? '▲' : '▼'}

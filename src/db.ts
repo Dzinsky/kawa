@@ -169,6 +169,8 @@ export interface Settings {
   portionG: number
   defaultMethodId?: number
   doseG: number
+  grinder?: string // domyślny młynek w journalu
+  waterType?: string // domyślna woda w journalu
 }
 
 // ───────── Baza ─────────
@@ -274,7 +276,7 @@ export const BLEND = 'BLEND'
 
 export async function getSettings(): Promise<Settings> {
   const s = (await db.kv.get('settings'))?.value as Settings | undefined
-  return { portionG: 12, doseG: 12, ...(s ?? {}) }
+  return { portionG: 12, doseG: 12, grinder: 'Timemore S3', waterType: 'z filtra', ...(s ?? {}) }
 }
 export async function saveSettings(s: Settings) {
   await db.kv.put({ key: 'settings', value: s })

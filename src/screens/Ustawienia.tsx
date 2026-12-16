@@ -59,6 +59,8 @@ export function Ustawienia() {
             {methods.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
           </select>
         </Field>
+        <Field label="Domyślny młynek (journal w domu)"><input value={s.grinder ?? ''} onChange={(e) => upd({ grinder: e.target.value })} placeholder="np. Timemore S3" /></Field>
+        <Field label="Domyślna woda (journal w domu)"><input value={s.waterType ?? ''} onChange={(e) => upd({ waterType: e.target.value })} placeholder="np. z filtra" /></Field>
       </div>
       <MiejscaSettings />
       <div className="card">
