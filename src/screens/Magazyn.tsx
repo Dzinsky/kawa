@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { db, type Bag, bagActive, fmtNo, portionBag, finishPackage, treat, adjust, getSettings, nowIso, deleteStockEvent, type StockType } from '../db'
 import { Sheet, Field, Chips, DateTime, Stepper, CoffeeLine, useRoasterMap, toast, fmtDate, Empty } from '../ui'
-import { BagForm } from '../forms'
+import { BagForm, CoffeeForm } from '../forms'
 import { DrinkForm } from './Start'
 import type { Drink } from '../db'
 
@@ -19,6 +19,7 @@ export function Magazyn() {
   const [act, setAct] = useState<{ bag: Bag; a: Action } | null>(null)
   const [menu, setMenu] = useState<Bag | null>(null)
   const [brew, setBrew] = useState<Drink | null>(null)
+  const [editCoffee, setEditCoffee] = useState<number | null>(null)
   const startBrew = async (b: Bag) => {
     const s = await getSettings()
     setBrew({ date: nowIso(), place: 'dom', bagId: b.id, methodId: s.defaultMethodId, grams: s.doseG })
@@ -86,10 +87,12 @@ export function Magazyn() {
             <button onClick={() => { setAct({ bag: menu, a: 'adjust' }); setMenu(null) }}>🔧 Korekta stanu</button>
             <button onClick={() => { setAct({ bag: menu, a: 'history' }); setMenu(null) }}>📜 Historia paczki</button>
             <button onClick={() => { setAct({ bag: menu, a: 'edit' }); setMenu(null) }}>✏️ Edytuj paczkę</button>
+            <button onClick={() => { setEditCoffee(menu.coffeeId); setMenu(null) }}>☕ Edytuj kawę</button>
           </div>
         </Sheet>
       )}
 
+      {editCoffee != null && cm.get(editCoffee) && <CoffeeForm initial={cm.get(editCoffee)} onClose={() => setEditCoffee(null)} />}
       {brew && <DrinkForm initial={brew} onClose={() => setBrew(null)} />}
       {adding && <BagForm onClose={() => setAdding(false)} />}
       {act?.a === 'edit' && <BagForm initial={act.bag} onClose={() => setAct(null)} />}
