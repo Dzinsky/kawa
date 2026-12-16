@@ -424,3 +424,52 @@ export async function importAll(json: { data: Record<string, unknown[]> }) {
     }
   })
 }
+
+// Dodawanie kaw do katalogu z pliku (bez zastępowania danych).
+// Format: { app: 'kawa', kind: 'katalog', roasters: [{ name, city? }], coffees: [{ roaster?, name, ... }] }
+export interface CatalogFile {
+  app: 'kawa'
+  kind: 'katalog'
+  roasters?: { name: string; city?: string }[]
+  coffees: (Partial<Coffee> & { name: string; roaster?: string })[]
+}
+
+const normKey = (s: string) =>
+  s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ł/g, 'l').replace(/\s+/g, ' ').trim()
+
+export async function mergeCatalog(f: CatalogFile) {
+  if (f.app !== 'kawa' || f.kind !== 'katalog' || !Array.isArray(f.coffees)) throw new Error('To nie jest plik z kawami do katalogu')
+  let addedRoasters = 0, addedCoffees = 0, skipped = 0
+  await db.transaction('rw', db.roasters, db.coffees, async () => {
+    const roasters = await db.roasters.toArray()
+    const byName = new Map(roasters.map((r) => [normKey(r.name), r]))
+    const roasterId = async (name?: string, city?: string) => {
+      if (!name?.trim()) return undefined
+      const ex = byName.get(normKey(name))
+      if (ex) {
+        if (city && !ex.city) await db.roasters.update(ex.id!, { city })
+        return ex.id
+      }
+      const r: Roaster = { name: name.trim(), ...(city ? { city } : {}) }
+      r.id = await db.roasters.add(r)
+      byName.set(normKey(name), r)
+      addedRoasters++
+      return r.id
+    }
+    for (const r of f.roasters ?? []) await roasterId(r.name, r.city)
+    const existing = await db.coffees.toArray()
+    const keys = new Set(existing.map((c) => `${c.roasterId ?? ''}|${normKey(c.name)}`))
+    for (const { roaster, id: _id, ...c } of f.coffees) {
+      const rid = await roasterId(roaster)
+      const key = `${rid ?? ''}|${normKey(c.name)}`
+      if (keys.has(key)) { skipped++; continue }
+      keys.add(key)
+      await db.coffees.add({
+        countries: [], regions: [], details: '', varieties: [], isBlend: false, process: '', altitude: '',
+        roast: '', packageNotes: '', createdAt: nowIso(), ...c, roasterId: rid,
+      })
+      addedCoffees++
+    }
+  })
+  return { addedRoasters, addedCoffees, skipped }
+}

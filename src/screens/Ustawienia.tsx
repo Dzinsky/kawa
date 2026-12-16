@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, getSettings, saveSettings, type Settings, exportAll, importAll } from '../db'
+import { db, getSettings, saveSettings, type Settings, exportAll, importAll, mergeCatalog } from '../db'
 import { Field, Stepper, toast } from '../ui'
 import { seedDemo } from '../demo'
 import { MiejscaSettings } from './Miejsca'
@@ -30,6 +30,13 @@ export function Ustawienia() {
       toast('Zaimportowano dane')
       getSettings().then(setS)
     } catch (e) { alert('Błąd importu: ' + (e as Error).message) }
+  }
+  const doMerge = async (f?: File) => {
+    if (!f) return
+    try {
+      const r = await mergeCatalog(JSON.parse(await f.text()))
+      toast(`Dodano ${r.addedCoffees} kaw i ${r.addedRoasters} palarni` + (r.skipped ? `, pominięto ${r.skipped} (już były w katalogu)` : ''))
+    } catch (e) { alert('Błąd: ' + (e as Error).message) }
   }
   const sync = useSync()
   const signedIn = sync.status !== 'off'
@@ -63,6 +70,8 @@ export function Ustawienia() {
           <button className="btn" onClick={doExport}>⬇️ Eksportuj (JSON)</button>
           <label className="btn">⬆️ Importuj<input type="file" accept="application/json" hidden onChange={(e) => doImport(e.target.files?.[0])} /></label>
         </div>
+        <p className="muted small">Plik z kawami do katalogu (np. przygotowany przez Claude ze zdjęć opakowań) dodaje się bez kasowania obecnych danych. Kawy, które już są w katalogu, zostaną pominięte.</p>
+        <label className="btn">➕ Dodaj kawy z pliku<input type="file" accept="application/json,.json" hidden onChange={(e) => { doMerge(e.target.files?.[0]); e.target.value = '' }} /></label>
       </div>
       {!signedIn && <div className="card">
         <h3>🧪 Dane testowe</h3>
@@ -76,7 +85,7 @@ export function Ustawienia() {
         </div>
         <p className="muted small">Niedostępne po zalogowaniu do chmury, żeby nie wymieszać ich z prawdziwymi danymi.</p>
       </div>}
-      <p className="muted small center">Kawa · wersja 0.2.1</p>
+      <p className="muted small center">Kawa · wersja 0.3</p>
     </div>
   )
 }
