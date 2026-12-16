@@ -107,8 +107,8 @@ export interface Drink {
 /** Coffee journal: przepis + profil smakowy */
 export interface BrewStep {
   t: string // moment, np. 0:30
-  label: string // np. Bloom, Stir, Parzenie, Press
-  g?: number // woda w tym etapie (opcjonalnie)
+  label: string // np. Bloom, Pour, Stir, Brew, Press
+  g?: number // stan wagi po tym etapie, narastająco (opcjonalnie)
 }
 
 export interface Journal {
@@ -151,7 +151,9 @@ export const FLAVOR_NOTES = [
 export const hasJournal = (j?: Journal) =>
   !!j && Object.entries(j).some(([k, v]) => k !== 'best' && k !== 'dose' && v !== undefined && v !== '' && !(Array.isArray(v) && v.length === 0))
 
-export const stepsText = (j?: Journal) => (j?.steps ?? []).map((x) => `${x.t} ${x.label}${x.g ? ` ${x.g} g` : ''}`).join(' → ')
+export const stepsText = (j?: Journal) => (j?.steps ?? []).map((x) => `${x.t} ${x.label}${x.g ? ` (${x.g} g)` : ''}`).join(' → ')
+/** Woda razem = najwyższy odczyt wagi z etapów (wpisy są narastające) */
+export const stepsWater = (steps?: BrewStep[]) => Math.max(0, ...(steps ?? []).map((x) => x.g ?? 0))
 
 export const ratioText = (j?: Journal) => (j?.dose && j?.water ? `1:${(j.water / j.dose).toFixed(1).replace('.0', '')}` : '')
 

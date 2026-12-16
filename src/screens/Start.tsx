@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
   db, type Drink, type Place, type Spot, type Coffee, type Roaster, PLACES, saveDrink, nowIso, getSettings, bagActive, fmtNo,
-  deleteDrink, type Cafe, COUNTRIES, PROCESSES, VARIETIES, hasJournal,
+  deleteDrink, type Cafe, COUNTRIES, PROCESSES, VARIETIES, hasJournal, stepsWater,
 } from '../db'
 import { Sheet, Field, Chips, DateTime, Stepper, MultiInput, SuggestInput, CoffeeLine, useRoasterMap, coffeeTitle, fmtTime, toast, BagBadge, norm } from '../ui'
 import { CoffeePicker, roasterIdByName } from '../forms'
@@ -245,7 +245,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       rec.coffeeId = bag?.coffeeId
       if (!rec.grams && rec.source === 'porcja') rec.grams = bag?.portionG
       if (rec.journal?.steps?.length && !rec.journal.time) rec.journal = { ...rec.journal, time: rec.journal.steps.at(-1)!.t }
-      const poured = (rec.journal?.steps ?? []).reduce((n, x) => n + (x.g ?? 0), 0)
+      const poured = stepsWater(rec.journal?.steps)
       if (rec.journal && poured && !rec.journal.water) rec.journal = { ...rec.journal, water: poured }
       delete rec.noname; delete rec.partial; delete rec.spotId; delete rec.cafeId
     } else {

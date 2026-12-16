@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { db, type Journal, type Drink, type BrewStep, FLAVOR_NOTES, ratioText, recipeSummary, hasJournal, stepsText } from './db'
+import { db, type Journal, type Drink, type BrewStep, FLAVOR_NOTES, ratioText, recipeSummary, hasJournal, stepsText, stepsWater } from './db'
 import { norm } from './ui'
 import { Field, MultiInput, SuggestInput, fmtDate, Empty } from './ui'
 
@@ -36,16 +36,16 @@ function StepsEditor({ steps, onChange, labels, water }: { steps: BrewStep[]; on
     const last = steps.at(-1)
     onChange([...steps, { t: last ? clock(secs(last.t) + 30) : '0:00', label }])
   }
-  const poured = steps.reduce((n, x) => n + (x.g ?? 0), 0)
+  const poured = stepsWater(steps)
   return (
     <div className="steps">
-      {steps.length > 0 && <div className="step-row step-head"><span>czas</span><span>etap</span><span>woda (g)</span><span /></div>}
+      {steps.length > 0 && <div className="step-row step-head"><span>czas</span><span>etap</span><span>waga (g)</span><span /></div>}
       {steps.map((x, i) => (
         <div key={i} className="step-row">
           <input className="step-t" inputMode="numeric" value={x.t} onChange={(e) => upd(i, { t: e.target.value })}
             onBlur={(e) => upd(i, { t: fmtClock(e.target.value) })} aria-label="Czas" />
           <input className="step-l" value={x.label} onChange={(e) => upd(i, { label: e.target.value })} aria-label="Etap" />
-          <input className="step-g" inputMode="decimal" placeholder="—" value={x.g ?? ''}
+          <input className="step-g" inputMode="decimal" placeholder={steps.slice(0, i).reduce<number | undefined>((m, y) => y.g ?? m, undefined)?.toString() ?? '—'} value={x.g ?? ''}
             onChange={(e) => upd(i, { g: e.target.value.trim() ? Number(e.target.value.replace(',', '.')) : undefined })} aria-label="Woda (g)" />
           <button type="button" className="icon-btn" onClick={() => { const n = steps.filter((_, k) => k !== i); onChange(n.length ? n : undefined) }}>✕</button>
         </div>
@@ -54,8 +54,8 @@ function StepsEditor({ steps, onChange, labels, water }: { steps: BrewStep[]; on
         {labels.map((l) => <button key={l} type="button" className="chip small" onClick={() => add(l)}>+ {l}</button>)}
         <button type="button" className="chip small add" onClick={() => add('')}>+ inny</button>
       </div>
-      {poured > 0 && <span className="field-hint">Razem wlane: <b>{poured} g</b>{water && water !== poured ? ` (w przepisie: ${water} g)` : ''}</span>}
-      <span className="field-hint">Czas wpisz cyframi, np. 130 → 1:30. Przy etapie wpisz, ile wody wlewasz (np. Bloom 40, Pour 160).</span>
+      {poured > 0 && <span className="field-hint">Razem wody: <b>{poured} g</b>{water && water !== poured ? ` (w przepisie: ${water} g)` : ''}</span>}
+      <span className="field-hint">Czas wpisz cyframi, np. 130 → 1:30. Czas i wodę wpisuj narastająco, tak jak pokazuje waga: np. 0:30 Bloom 30 g, potem Pour 180 g (dolane 150).</span>
     </div>
   )
 }
@@ -139,8 +139,8 @@ export function JournalSection({ value, onChange, coffeeId, drinkId, methodId, m
       )}
       <div className="row3">
         <Field label="Kawa (g)"><input inputMode="decimal" value={j.dose ?? ''} onChange={(e) => set('dose', num(e.target.value))} /></Field>
-        <Field label="Woda (g)"><input inputMode="decimal" placeholder={String((j.steps ?? []).reduce((n, x) => n + (x.g ?? 0), 0) || '')} value={j.water ?? ''} onChange={(e) => set('water', num(e.target.value))} /></Field>
-        <Field label="Proporcja"><div className="ratio">{ratioText({ ...j, water: j.water ?? ((j.steps ?? []).reduce((n, x) => n + (x.g ?? 0), 0) || undefined) }) || '—'}</div></Field>
+        <Field label="Woda (g)"><input inputMode="decimal" placeholder={String(stepsWater(j.steps) || '')} value={j.water ?? ''} onChange={(e) => set('water', num(e.target.value))} /></Field>
+        <Field label="Proporcja"><div className="ratio">{ratioText({ ...j, water: j.water ?? (stepsWater(j.steps) || undefined) }) || '—'}</div></Field>
       </div>
       <div className="row3">
         <Field label="Temp. (°C)"><input inputMode="decimal" value={j.temp ?? ''} onChange={(e) => set('temp', num(e.target.value))} /></Field>
