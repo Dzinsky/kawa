@@ -245,7 +245,8 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     if (rec.place === 'dom') {
       rec.coffeeId = bag?.coffeeId
       if (!rec.grams && rec.source === 'porcja') rec.grams = bag?.portionG
-      if (rec.journal?.steps?.length && !rec.journal.time) rec.journal = { ...rec.journal, time: rec.journal.steps.at(-1)!.t }
+      const lastT = rec.journal?.steps?.filter((x) => x.t).at(-1)?.t
+      if (rec.journal && lastT && !rec.journal.time) rec.journal = { ...rec.journal, time: lastT }
       const poured = stepsWater(rec.journal?.steps)
       if (rec.journal && poured && !rec.journal.water) rec.journal = { ...rec.journal, water: poured }
       delete rec.noname; delete rec.partial; delete rec.spotId; delete rec.cafeId

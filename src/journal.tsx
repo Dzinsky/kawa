@@ -27,22 +27,19 @@ export function fmtClock(v: string): string {
   if (d.length <= 2) return `0:${d.padStart(2, '0')}`
   return `${Number(d.slice(0, -2))}:${d.slice(-2)}`
 }
-const secs = (t: string) => { const [m, s] = fmtClock(t).split(':'); return (Number(m) || 0) * 60 + (Number(s) || 0) }
-const clock = (n: number) => `${Math.floor(n / 60)}:${String(n % 60).padStart(2, '0')}`
 
 function StepsEditor({ steps, onChange, labels, water }: { steps: BrewStep[]; onChange: (s?: BrewStep[]) => void; labels: string[]; water?: number }) {
   const upd = (i: number, p: Partial<BrewStep>) => onChange(steps.map((x, k) => (k === i ? { ...x, ...p } : x)))
-  const add = (label: string) => {
-    const last = steps.at(-1)
-    onChange([...steps, { t: last ? clock(secs(last.t) + 30) : '0:00', label }])
-  }
+  const [focusNew, setFocusNew] = useState(false)
+  const add = (label: string) => { onChange([...steps, { t: '', label }]); setFocusNew(true) }
   const poured = stepsWater(steps)
   return (
     <div className="steps">
       {steps.length > 0 && <div className="step-row step-head"><span>czas</span><span>etap</span><span>waga (g)</span><span /></div>}
       {steps.map((x, i) => (
         <div key={i} className="step-row">
-          <input className="step-t" inputMode="numeric" value={x.t} onChange={(e) => upd(i, { t: e.target.value })}
+          <input className="step-t" inputMode="numeric" placeholder="0:00" value={x.t}
+            ref={i === steps.length - 1 && focusNew ? (el) => { if (el) { el.focus(); setFocusNew(false) } } : undefined} onChange={(e) => upd(i, { t: e.target.value })}
             onBlur={(e) => upd(i, { t: fmtClock(e.target.value) })} aria-label="Czas" />
           <input className="step-l" value={x.label} onChange={(e) => upd(i, { label: e.target.value })} aria-label="Etap" />
           <input className="step-g" inputMode="decimal" placeholder={steps.slice(0, i).reduce<number | undefined>((m, y) => y.g ?? m, undefined)?.toString() ?? '—'} value={x.g ?? ''}
