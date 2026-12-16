@@ -10,9 +10,9 @@ const isAero = (m?: string) => !!m && norm(m).includes('aeropress')
 const isPour = (m?: string) => !!m && /v60|chemex|kalita|origami|przelew|drip|melitta/.test(norm(m))
 const DEFAULT_BREWERS = (m?: string) => (isAero(m) ? ['AeroPress Original', 'AeroPress Go'] : [])
 const DEFAULT_STEPS = (m?: string) =>
-  isAero(m) ? ['Bloom', 'Zalanie', 'Stir', 'Parzenie', 'Flip', 'Press']
-    : isPour(m) ? ['Bloom', 'Zalanie', 'Swirl', 'Stir', 'Drawdown']
-      : ['Bloom', 'Zalanie', 'Stir', 'Parzenie']
+  isAero(m) ? ['Bloom', 'Pour', 'Stir', 'Swirl', 'Brew', 'Flip', 'Press']
+    : isPour(m) ? ['Bloom', 'Pour', 'Swirl', 'Stir', 'Drawdown']
+      : ['Bloom', 'Pour', 'Stir', 'Swirl', 'Brew']
 
 /** "130" → "1:30", "45" → "0:45", "1:3" → "1:03" */
 export function fmtClock(v: string): string {
@@ -55,7 +55,7 @@ function StepsEditor({ steps, onChange, labels, water }: { steps: BrewStep[]; on
         <button type="button" className="chip small add" onClick={() => add('')}>+ inny</button>
       </div>
       {poured > 0 && <span className="field-hint">Razem wlane: <b>{poured} g</b>{water && water !== poured ? ` (w przepisie: ${water} g)` : ''}</span>}
-      <span className="field-hint">Czas wpisz cyframi, np. 130 → 1:30. Przy etapie wpisz, ile wody wlewasz (np. Bloom 40, Zalanie 160).</span>
+      <span className="field-hint">Czas wpisz cyframi, np. 130 → 1:30. Przy etapie wpisz, ile wody wlewasz (np. Bloom 40, Pour 160).</span>
     </div>
   )
 }
