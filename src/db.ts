@@ -75,6 +75,7 @@ export interface Spot {
   name: string
   icon: string
   coffee?: 'noname' | 'speciality' | number // domyślna kawa: NONAME, jakaś speciality albo kawa z katalogu
+  methodId?: number // domyślna metoda (np. ekspres ciśnieniowy w biurze)
   quick: boolean // szybki przycisk +1 na ekranie głównym
   order: number
 }

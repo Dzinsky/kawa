@@ -15,11 +15,16 @@ export function MiejscaSettings() {
     await db.spots.update(a.id!, { order: b.order })
     await db.spots.update(b.id!, { order: a.order })
   }
-  const desc = (s: Spot) => typeof s.coffee === 'number' ? coffees.find((c) => c.id === s.coffee)?.name ?? '?' : s.coffee === 'speciality' ? 'Jakaś speciality' : 'NONAME'
+  const methods = useLiveQuery(() => db.methods.toArray(), []) ?? []
+  const desc = (s: Spot) => {
+    const c = typeof s.coffee === 'number' ? coffees.find((c) => c.id === s.coffee)?.name ?? '?' : s.coffee === 'speciality' ? 'Jakaś speciality' : 'NONAME'
+    const m = methods.find((x) => x.id === s.methodId)?.name
+    return m ? `${c} · ${m}` : c
+  }
   return (
     <div className="card">
       <h3>📍 Miejsca (kategoria INNE)</h3>
-      <p className="muted small">Każde miejsce może mieć domyślną kawę. Miejsca z „Szybko +1” mają przycisk na ekranie głównym.</p>
+      <p className="muted small">Każde miejsce może mieć domyślną kawę i metodę. Miejsca z „Szybko +1” mają przycisk na ekranie głównym.</p>
       <div className="list">
         {spots.map((s, i) => (
           <div key={s.id} className="list-item static">
@@ -45,6 +50,7 @@ function SpotForm({ spot, onClose }: { spot: Spot; onClose: () => void }) {
   const [picking, setPicking] = useState(false)
   const roasters = useRoasterMap()
   const coffee = useLiveQuery(() => (typeof s.coffee === 'number' ? db.coffees.get(s.coffee) : undefined), [s.coffee])
+  const methods = useLiveQuery(() => db.methods.orderBy('order').toArray(), []) ?? []
   const used = useLiveQuery(() => (spot.id ? db.drinks.where('spotId').equals(spot.id).count() : 0), [spot.id]) ?? 0
   const mode = typeof s.coffee === 'number' ? 'katalog' : s.coffee === 'speciality' ? 'speciality' : 'noname'
 
@@ -83,6 +89,10 @@ function SpotForm({ spot, onClose }: { spot: Spot; onClose: () => void }) {
         }} options={[{ value: 'noname', label: 'NONAME' }, { value: 'speciality', label: 'Jakaś speciality' }, { value: 'katalog', label: 'Z katalogu' }]} />
       </Field>
       {coffee && <button className="list-item boxed" onClick={() => setPicking(true)}><CoffeeLine c={coffee} roasters={roasters} /></button>}
+      <Field label="Domyślna metoda">
+        <Chips value={s.methodId ?? 0} onChange={(v) => setS({ ...s, methodId: v || undefined })}
+          options={[{ value: 0, label: 'Brak' }, ...methods.map((m) => ({ value: m.id!, label: m.name }))]} />
+      </Field>
       <label className="check"><input type="checkbox" checked={s.quick} onChange={(e) => setS({ ...s, quick: e.target.checked })} /> Szybko +1 na ekranie głównym</label>
       {spot.id && <p className="muted small">Wypitych tu kaw: {used}</p>}
     </Sheet>

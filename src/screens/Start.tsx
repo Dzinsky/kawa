@@ -10,9 +10,10 @@ import { JournalSection, enforceSingleBest } from '../journal'
 
 /** Domyślna kawa zapisanego miejsca */
 export function spotCoffee(s?: Spot): Partial<Drink> {
-  if (typeof s?.coffee === 'number') return { coffeeId: s.coffee }
-  if (s?.coffee === 'speciality') return { partial: { countries: [] } }
-  return { noname: true }
+  const m: Partial<Drink> = s?.methodId ? { methodId: s.methodId } : {}
+  if (typeof s?.coffee === 'number') return { coffeeId: s.coffee, ...m }
+  if (s?.coffee === 'speciality') return { partial: { countries: [] }, ...m }
+  return { noname: true, ...m }
 }
 
 /**
