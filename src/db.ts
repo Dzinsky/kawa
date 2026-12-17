@@ -101,6 +101,7 @@ export interface Drink {
   noname?: boolean // kawa nie-speciality
   partial?: PartialCoffee
   note?: string
+  price?: number // zł, w kawiarni
   journal?: Journal
 }
 

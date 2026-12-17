@@ -156,6 +156,22 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
   const cafeUses = useLiveQuery(async () => (await db.drinks.where('place').equals('kawiarnia').toArray()).map((x) => ({ id: x.cafeId, date: x.date })), []) ?? []
   const spotUses = useLiveQuery(async () => (await db.drinks.where('place').equals('inne').toArray()).map((x) => ({ id: x.spotId, date: x.date })), []) ?? []
   const [spotQ, setSpotQ] = useState('')
+  const [priceTouched, setPriceTouched] = useState(!!initial.id)
+  const cafePrices = useLiveQuery(async () => (await db.drinks.where('place').equals('kawiarnia').toArray())
+    .filter((x) => x.price && x.id !== initial.id).map((x) => ({ cafeId: x.cafeId, methodId: x.methodId, price: x.price!, date: x.date })), [initial.id]) ?? []
+  // podpowiedź ceny: najczęstsza cena tej metody w tej kawiarni, potem najczęstsza w tej kawiarni (przy remisie najnowsza)
+  const suggestedPrice = useMemo(() => {
+    if (!d.cafeId) return undefined
+    const mode = (xs: typeof cafePrices) => {
+      if (!xs.length) return undefined
+      const m = new Map<number, { n: number; last: string }>()
+      for (const x of xs) { const e = m.get(x.price) ?? { n: 0, last: '' }; e.n++; if (x.date > e.last) e.last = x.date; m.set(x.price, e) }
+      return [...m.entries()].sort((a, b) => b[1].n - a[1].n || b[1].last.localeCompare(a[1].last))[0][0]
+    }
+    const here = cafePrices.filter((x) => x.cafeId === d.cafeId)
+    return (d.methodId ? mode(here.filter((x) => x.methodId === d.methodId)) : undefined) ?? mode(here)
+  }, [cafePrices, d.cafeId, d.methodId])
+  useEffect(() => { if (!priceTouched) setD((p) => ({ ...p, price: suggestedPrice })) }, [suggestedPrice, priceTouched])
   const [moreMethods, setMoreMethods] = useState(false)
   const [jOpen, setJOpen] = useState(hasJournal(initial.journal))
   const [newMethod, setNewMethod] = useState('')
@@ -252,6 +268,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       delete rec.noname; delete rec.partial; delete rec.spotId; delete rec.cafeId
     } else {
       delete rec.bagId; delete rec.source; delete rec.grams
+      if (rec.place !== 'kawiarnia' || !rec.price) delete rec.price
       if (mode !== 'katalog') delete rec.coffeeId
       if (mode !== 'noname') delete rec.noname; else rec.noname = true
       if (mode !== 'czesciowo') delete rec.partial
@@ -422,6 +439,13 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
               <button type="button" className="btn" onClick={addMethod}>Dodaj</button>
             </div>
           )}
+        </Field>
+      )}
+
+      {d.place === 'kawiarnia' && (
+        <Field label="Cena (zł, opcjonalnie)" hint={!priceTouched && suggestedPrice ? 'Podpowiedź z poprzednich wizyt – możesz zmienić' : undefined}>
+          <input inputMode="decimal" value={d.price ?? ''} placeholder="np. 18"
+            onChange={(e) => { setPriceTouched(true); const v = e.target.value.replace(',', '.').trim(); setD((p) => ({ ...p, price: v ? Number(v) : undefined })) }} />
         </Field>
       )}
 

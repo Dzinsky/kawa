@@ -81,6 +81,8 @@ export function Statystyki() {
     const hours = Array.from({ length: 24 }, (_, h) => drinks.filter((d) => new Date(d.date).getHours() === h).length)
     const wdays = Array.from({ length: 7 }, (_, i) => drinks.filter((d) => (new Date(d.date).getDay() + 6) % 7 === i).length)
     const cafeDrinks = drinks.filter((d) => d.place === 'kawiarnia')
+    const cafeSpent = cafeDrinks.reduce((a, d) => a + (d.price ?? 0), 0)
+    const cafePriced = cafeDrinks.filter((d) => d.price).length
     const cafeRows = count(cafeDrinks.map((d) => { const c = cafes.find((x) => x.id === d.cafeId); return c ? `${c.name}${c.city ? ' · ' + c.city : ''}` : '?' }))
     const cities = count(cafeDrinks.map((d) => cafes.find((x) => x.id === d.cafeId)?.city || '?'))
     const firstHours = [...days.keys()].map((k) => Math.min(...drinks.filter((d) => new Date(d.date).toDateString() === k).map((d) => { const x = new Date(d.date); return x.getHours() * 60 + x.getMinutes() })))
@@ -108,7 +110,7 @@ export function Statystyki() {
       journalCount: drinks.filter((d) => hasJournal(d.journal)).length,
       coffeesR: count(withCoffee.map((c) => { const r = roasters.get(c.roasterId ?? -1)?.name; return r ? `${c.name} · ${r}` : c.name })),
       methodsR: count(drinks.map((d) => methods.find((m) => m.id === d.methodId)?.name).filter(Boolean) as string[]),
-      cafeRows, cities, avgFirst,
+      cafeRows, cities, avgFirst, cafeSpent, cafePriced,
       treatPortions: treats.reduce((a, e) => a + Math.abs(e.portions ?? 0), 0),
       treatTop: count(treats.map((e) => { const b = bm.get(e.bagId); return b ? `${fmtNo(b.catalogNo)} ${cm.get(b.coffeeId)?.name ?? ''}` : '?' })),
     }
@@ -130,6 +132,7 @@ export function Statystyki() {
           <div className="kpi"><b>{s.avgFirst != null ? fmtMin(s.avgFirst) : '—'}</b><span>średnio pierwsza kawa</span></div>
           <div className="kpi"><b>{s.bagsYear.length}</b><span>kupionych paczek</span></div>
           <div className="kpi"><b>{Math.round(s.spent)} zł</b><span>na ziarno</span></div>
+          {s.cafePriced > 0 && <div className="kpi"><b>{Math.round(s.cafeSpent)} zł</b><span>w kawiarniach (śr. {(s.cafeSpent / s.cafePriced).toFixed(0)} zł)</span></div>}
           <div className="kpi"><b>{s.treats.length}</b><span>poczęstunków 🎁</span></div>
           <div className="kpi"><b>{s.journalCount}</b><span>wpisów w journalu 📓</span></div>
         </div>
