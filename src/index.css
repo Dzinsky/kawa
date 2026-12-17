@@ -265,3 +265,9 @@ h1, h2, h3 { margin: 0; }
 .stock-line { font-size: 12px; opacity: .75; padding-left: 52px; }
 .bar.stacked { grid-template-columns: 1fr auto; row-gap: 3px; margin-bottom: 4px; }
 .bar.stacked .bar-label { grid-column: 1 / -1; white-space: normal; overflow: visible; }
+.bar.pick { cursor: pointer; }
+.bar.pick:active { opacity: .6; }
+.bar.pick .bar-label { text-decoration: underline dotted; text-underline-offset: 3px; }
+.hscroll { overflow-x: auto; margin: 0 -16px; padding: 0 16px; scrollbar-width: none; }
+.hscroll::-webkit-scrollbar { display: none; }
+.hscroll .chips { flex-wrap: nowrap; width: max-content; }

@@ -84,7 +84,7 @@ function Kawy({ roasterFilter }: { roasterFilter?: number }) {
   </>
 }
 
-export function CoffeeDetail({ id, onClose, onCopy }: { id: number; onClose: () => void; onCopy: (c: Coffee) => void }) {
+export function CoffeeDetail({ id, onClose, onCopy }: { id: number; onClose: () => void; onCopy?: (c: Coffee) => void }) {
   const c = useLiveQuery(() => db.coffees.get(id), [id])
   const roasters = useRoasterMap()
   const bags = useLiveQuery(() => db.bags.where('coffeeId').equals(id).sortBy('catalogNo'), [id]) ?? []
@@ -112,7 +112,7 @@ export function CoffeeDetail({ id, onClose, onCopy }: { id: number; onClose: () 
     <Sheet title={c.name} onClose={onClose}
       footer={<div className="row-btns">
         <button className="btn primary grow" onClick={() => setNewBag(true)}>📦 Nowa paczka</button>
-        <button className="btn" onClick={() => onCopy(c)} title="Kopiuj jako nową kawę">⧉ Kopiuj</button>
+        {onCopy && <button className="btn" onClick={() => onCopy(c)} title="Kopiuj jako nową kawę">⧉ Kopiuj</button>}
         <button className="btn" onClick={() => setEdit(true)} title="Edytuj">✏️</button>
         <button className="btn danger" onClick={del} title="Usuń">🗑</button>
       </div>}>
