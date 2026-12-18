@@ -163,7 +163,7 @@ export function recipeSummary(j?: Journal): string {
   if (!j) return ''
   return [
     j.dose && `${j.dose} g`, j.water && `${j.water} g wody`, ratioText(j) && `(${ratioText(j)})`, j.temp && `${j.temp}°C`,
-    j.time, [j.grinder, j.grind].filter(Boolean).join(' '), j.brewer, j.variant,
+    j.time, [j.grinder, j.grind && `${j.grind} klik.`].filter(Boolean).join(' '), j.brewer, j.variant,
   ].filter(Boolean).join(' · ')
 }
 

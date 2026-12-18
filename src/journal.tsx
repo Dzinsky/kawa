@@ -91,7 +91,6 @@ export function JournalSection({ value, onChange, coffeeId, drinkId, methodId, m
   const brewers = useMemo(() => [...new Set([...DEFAULT_BREWERS(methodName), ...sameMethod.map((x) => x.brewer).filter(Boolean) as string[], ...(j.brewer ? [j.brewer] : [])])], [sameMethod, methodName, j.brewer])
   const stepLabels = useMemo(() => [...new Set([...DEFAULT_STEPS(methodName), ...sameMethod.flatMap((x) => (x.steps ?? []).map((s) => s.label)).filter(Boolean)])], [sameMethod, methodName])
   const [newBrewer, setNewBrewer] = useState('')
-  const lastStep = j.steps?.filter((x) => x.t).at(-1)
   const grinders = useMemo(() => [...new Set(allJournal.map((x) => x.grinder).filter(Boolean))] as string[], [allJournal])
   const waters = useMemo(() => [...new Set(allJournal.map((x) => x.waterType).filter(Boolean))] as string[], [allJournal])
   const notes = useMemo(() => [...new Set([...FLAVOR_NOTES, ...allJournal.flatMap((x) => x.notes ?? [])])], [allJournal])
@@ -139,15 +138,13 @@ export function JournalSection({ value, onChange, coffeeId, drinkId, methodId, m
         <Field label="Woda (g)"><input inputMode="decimal" placeholder={String(stepsWater(j.steps) || '')} value={j.water ?? ''} onChange={(e) => set('water', num(e.target.value))} /></Field>
         <Field label="Proporcja"><div className="ratio">{ratioText({ ...j, water: j.water ?? (stepsWater(j.steps) || undefined) }) || '—'}</div></Field>
       </div>
-      <div className="row3">
+      <div className="row2">
         <Field label="Temp. (°C)"><input inputMode="decimal" value={j.temp ?? ''} onChange={(e) => set('temp', num(e.target.value))} /></Field>
-        <Field label="Czas"><input inputMode="numeric" value={j.time ?? ''} onChange={(e) => set('time', e.target.value || undefined)}
-          onBlur={(e) => set('time', fmtClock(e.target.value) || undefined)} placeholder={lastStep?.t || '2:30'} /></Field>
-        <Field label="Nastawa"><input value={j.grind ?? ''} onChange={(e) => set('grind', e.target.value || undefined)} placeholder="np. 22" /></Field>
+        <Field label="Woda"><SuggestInput value={j.waterType ?? ''} onChange={(v) => set('waterType', v || undefined)} suggestions={waters} placeholder="np. filtrowana" /></Field>
       </div>
       <div className="row2">
         <Field label="Młynek"><SuggestInput value={j.grinder ?? ''} onChange={(v) => set('grinder', v || undefined)} suggestions={grinders} placeholder="np. Comandante" /></Field>
-        <Field label="Woda"><SuggestInput value={j.waterType ?? ''} onChange={(v) => set('waterType', v || undefined)} suggestions={waters} placeholder="np. filtrowana" /></Field>
+        <Field label="Kliki"><input inputMode="decimal" value={j.grind ?? ''} onChange={(e) => set('grind', e.target.value || undefined)} placeholder="np. 22" /></Field>
       </div>
       <Field label="Etapy">
         <StepsEditor steps={j.steps ?? []} onChange={(v) => set('steps', v)} labels={stepLabels} water={j.water} />
