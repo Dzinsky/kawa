@@ -123,8 +123,11 @@ export function Statystyki() {
     const hours = Array.from({ length: 24 }, (_, h) => drinks.filter((d) => new Date(d.date).getHours() === h).length)
     const wdays = Array.from({ length: 7 }, (_, i) => drinks.filter((d) => (new Date(d.date).getDay() + 6) % 7 === i).length)
     const cafeDrinks = drinks.filter((d) => d.place === 'kawiarnia')
-    const cafeSpent = cafeDrinks.reduce((a, d) => a + (d.price ?? 0), 0)
-    const cafePriced = cafeDrinks.filter((d) => d.price).length
+    // na mieście: kawiarnie + płatne kawy w zapisanych miejscach (np. Po Bandzie)
+    const outPriced = drinks.filter((d) => d.place !== 'dom' && d.price)
+    const cafeSpent = outPriced.reduce((a, d) => a + (d.price ?? 0), 0)
+    const cafePriced = outPriced.length
+    const cafeUnpriced = cafeDrinks.filter((d) => !d.price).length
     const cafeRows = count(cafeDrinks.map((d) => { const c = cafes.find((x) => x.id === d.cafeId); return c ? `${c.name}${c.city ? ' · ' + c.city : ''}` : '?' }))
     const cities = count(cafeDrinks.map((d) => cafes.find((x) => x.id === d.cafeId)?.city || '?'))
     const firstHours = [...days.keys()].map((k) => Math.min(...drinks.filter((d) => new Date(d.date).toDateString() === k).map((d) => { const x = new Date(d.date); return x.getHours() * 60 + x.getMinutes() })))
@@ -133,7 +136,7 @@ export function Statystyki() {
     const avgLast = lastHours.length ? Math.round(lastHours.reduce((a, b) => a + b, 0) / lastHours.length) : null
     return {
       drinks, total: drinks.length, byPlace, byMain, kind, homeGrams, treats, bagsYear, record, hours, wdays,
-      periodDays, noCoffeeDays, stockLv, homeSpent, homePriced, homeCount: homeDrinks.length, cafeCount: cafeDrinks.length, avgLast,
+      periodDays, noCoffeeDays, stockLv, homeSpent, homePriced, homeCount: homeDrinks.length, cafeUnpriced, avgLast,
       daysWith: days.size, withCoffee,
       countries: count([...withCoffee.flatMap((c) => c.countries), ...drinks.flatMap((d) => d.partial?.countries ?? [])]),
       processes: count([...withCoffee.map((c) => c.process), ...drinks.map((d) => d.partial?.process)].filter(Boolean) as string[]),
@@ -207,8 +210,8 @@ export function Statystyki() {
             {(() => {
               const mx = Math.max(s.cafeSpent, s.homeSpent, 1)
               const rows = [
-                { l: '☕ Na mieście', v: s.cafeSpent, n: s.cafePriced, all: s.cafeCount },
-                { l: '🏠 W domu', v: s.homeSpent, n: s.homePriced, all: s.homeCount },
+                { l: '☕ Na mieście', v: s.cafeSpent, n: s.cafePriced },
+                { l: '🏠 W domu', v: s.homeSpent, n: s.homePriced },
               ]
               return rows.map((r) => (
                 <div key={r.l} className="bar stacked">
@@ -219,7 +222,7 @@ export function Statystyki() {
               ))
             })()}
             <p className="muted small">W domu liczy się wypite ziarno, nie zakup: cena paczki ÷ gramy × gramy w kawie.
-              {(s.cafeCount > s.cafePriced || s.homeCount > s.homePriced) && ` Bez ceny: ${s.cafeCount - s.cafePriced} w kawiarniach, ${s.homeCount - s.homePriced} w domu (paczka bez ceny).`}</p>
+              {(s.cafeUnpriced > 0 || s.homeCount > s.homePriced) && ` Bez ceny: ${s.cafeUnpriced} w kawiarniach, ${s.homeCount - s.homePriced} w domu (paczka bez ceny).`}</p>
           </div>
         )}
 

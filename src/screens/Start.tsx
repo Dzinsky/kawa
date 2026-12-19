@@ -10,7 +10,7 @@ import { JournalSection, enforceSingleBest } from '../journal'
 
 /** Domyślna kawa zapisanego miejsca */
 export function spotCoffee(s?: Spot): Partial<Drink> {
-  const m: Partial<Drink> = s?.methodId ? { methodId: s.methodId } : {}
+  const m: Partial<Drink> = { ...(s?.methodId ? { methodId: s.methodId } : {}), ...(s?.price ? { price: s.price } : {}) }
   if (typeof s?.coffee === 'number') return { coffeeId: s.coffee, ...m }
   if (s?.coffee === 'speciality') return { partial: { countries: [] }, ...m }
   return { noname: true, ...m }
@@ -162,7 +162,8 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     .filter((x) => x.price && x.id !== initial.id).map((x) => ({ cafeId: x.cafeId, methodId: x.methodId, price: x.price!, date: x.date })), [initial.id]) ?? []
   // podpowiedź ceny: najczęstsza cena tej metody w tej kawiarni, potem najczęstsza w tej kawiarni (przy remisie najnowsza)
   const suggestedPrice = useMemo(() => {
-    if (!d.cafeId) return undefined
+    if (d.place === 'inne') return spots.find((x) => x.id === d.spotId)?.price
+    if (d.place !== 'kawiarnia' || !d.cafeId) return undefined
     const mode = (xs: typeof cafePrices) => {
       if (!xs.length) return undefined
       const m = new Map<number, { n: number; last: string }>()
@@ -171,7 +172,7 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
     }
     const here = cafePrices.filter((x) => x.cafeId === d.cafeId)
     return (d.methodId ? mode(here.filter((x) => x.methodId === d.methodId)) : undefined) ?? mode(here)
-  }, [cafePrices, d.cafeId, d.methodId])
+  }, [cafePrices, d.cafeId, d.methodId, d.place, d.spotId, spots])
   useEffect(() => { if (!priceTouched) setD((p) => ({ ...p, price: suggestedPrice })) }, [suggestedPrice, priceTouched])
   const [moreMethods, setMoreMethods] = useState(false)
   const [jOpen, setJOpen] = useState(hasJournal(initial.journal))
@@ -266,10 +267,10 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
       if (rec.journal && lastT && !rec.journal.time) rec.journal = { ...rec.journal, time: lastT }
       const poured = stepsWater(rec.journal?.steps)
       if (rec.journal && poured && !rec.journal.water) rec.journal = { ...rec.journal, water: poured }
-      delete rec.noname; delete rec.partial; delete rec.spotId; delete rec.cafeId
+      delete rec.noname; delete rec.partial; delete rec.spotId; delete rec.cafeId; delete rec.price
     } else {
       delete rec.bagId; delete rec.source; delete rec.grams
-      if (rec.place !== 'kawiarnia' || !rec.price) delete rec.price
+      if (!rec.price) delete rec.price
       if (mode !== 'katalog') delete rec.coffeeId
       if (mode !== 'noname') delete rec.noname; else rec.noname = true
       if (mode !== 'czesciowo') delete rec.partial
@@ -443,8 +444,8 @@ export function DrinkForm({ initial, onClose }: { initial: Drink; onClose: () =>
         </Field>
       )}
 
-      {d.place === 'kawiarnia' && (
-        <Field label="Cena (zł, opcjonalnie)" hint={!priceTouched && suggestedPrice ? 'Podpowiedź z poprzednich wizyt – możesz zmienić' : undefined}>
+      {d.place !== 'dom' && (
+        <Field label="Cena (zł, opcjonalnie)" hint={!priceTouched && suggestedPrice ? (d.place === 'inne' ? 'Cena tego miejsca – możesz zmienić' : 'Podpowiedź z poprzednich wizyt – możesz zmienić') : undefined}>
           <input inputMode="decimal" value={d.price ?? ''} placeholder="np. 18"
             onChange={(e) => { setPriceTouched(true); const v = e.target.value.replace(',', '.').trim(); setD((p) => ({ ...p, price: v ? Number(v) : undefined })) }} />
         </Field>

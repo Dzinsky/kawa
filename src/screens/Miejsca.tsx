@@ -19,12 +19,12 @@ export function MiejscaSettings() {
   const desc = (s: Spot) => {
     const c = typeof s.coffee === 'number' ? coffees.find((c) => c.id === s.coffee)?.name ?? '?' : s.coffee === 'speciality' ? 'Jakaś speciality' : 'NONAME'
     const m = methods.find((x) => x.id === s.methodId)?.name
-    return m ? `${c} · ${m}` : c
+    return [c, m, s.price && `${s.price} zł`].filter(Boolean).join(' · ')
   }
   return (
     <div className="card">
       <h3>📍 Miejsca (kategoria INNE)</h3>
-      <p className="muted small">Każde miejsce może mieć domyślną kawę i metodę. Miejsca z „Szybko +1” mają przycisk na ekranie głównym.</p>
+      <p className="muted small">Każde miejsce może mieć domyślną kawę, metodę i cenę. Miejsca z „Szybko +1” mają przycisk na ekranie głównym.</p>
       <div className="list">
         {spots.map((s, i) => (
           <div key={s.id} className="list-item static">
@@ -92,6 +92,10 @@ function SpotForm({ spot, onClose }: { spot: Spot; onClose: () => void }) {
       <Field label="Domyślna metoda">
         <Chips value={s.methodId ?? 0} onChange={(v) => setS({ ...s, methodId: v || undefined })}
           options={[{ value: 0, label: 'Brak' }, ...methods.map((m) => ({ value: m.id!, label: m.name }))]} />
+      </Field>
+      <Field label="Cena kawy (zł, opcjonalnie)" hint="Podstawia się przy każdej kawie tutaj (też przy Szybko +1). Puste = za darmo.">
+        <input inputMode="decimal" value={s.price ?? ''} placeholder="np. 7"
+          onChange={(e) => { const v = e.target.value.replace(',', '.').trim(); setS({ ...s, price: v && Number(v) ? Number(v) : undefined }) }} />
       </Field>
       <label className="check"><input type="checkbox" checked={s.quick} onChange={(e) => setS({ ...s, quick: e.target.checked })} /> Szybko +1 na ekranie głównym</label>
       {spot.id && <p className="muted small">Wypitych tu kaw: {used}</p>}
